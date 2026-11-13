@@ -85,9 +85,14 @@ def detect(con, cfg, today=None):
     # missing paycheque
     pc = planner.pay_cycle(con, today)
     if pc and pc["overdue_days"] >= 3:
-        _queue(con, f"paymissing:{pc['next']}", "⚠️ Paycheque hasn't arrived",
-               f"Your {pc['payer']} pay (~{money0(pc['typical'])}, every {pc['every_days']} days) was due around "
-               f"{(date.fromisoformat(pc['last']) + timedelta(days=pc['every_days'])).isoformat()} and hasn't shown up yet.", True)
+        due_on = date.fromisoformat(pc["last"]) + timedelta(days=pc["every_days"])
+        unread = con.execute("SELECT count(*) FROM unparsed WHERE resolved=0 AND date>=? AND (lower(subject) LIKE '%deposit%' OR lower(subject) LIKE '%pay%')",
+                             ((due_on - timedelta(days=3)).isoformat(),)).fetchone()[0]
+        _queue(con, f"paymissing:{pc['next']}", "⚠️ Paycheque hasn't arrived" if not unread else "⚠️ Ledger may have missed your paycheque",
+               f"Your {pc['payer']} pay (~{money0(pc['typical'])}, every {pc['every_days']} days) was due around {due_on.isoformat()} "
+               + ("and hasn't shown up yet." if not unread else
+                  f"and isn't in Ledger, but {unread} deposit email{'s' if unread > 1 else ''} came in that Ledger couldn't read. "
+                  "The bank probably changed its email wording: ask Claude to update the reader."), True)
 
     # going past what this pay leaves (once per pay period: the only "budget" that matters when you live pay to pay)
     pp = planner.pay_period(con, cfg, today)

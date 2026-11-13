@@ -135,8 +135,9 @@ def p_wealthsimple(sender, subject, body, d):
     if "wealthsimple" not in sender:
         return []
     s = subject.lower()
-    amt = re.search(r"Amount:[\s|]*" + MONEY, body)
-    src = re.search(r"From:[\s|]*([^|\n]+?)\s+(?:Your deposit|\||$)", body)
+    # the colons are optional: since Nov 2026 the direct-deposit email reads "Amount $1,234.56 From ACME PAYROLL"
+    amt = re.search(r"\bAmount:?[\s|*]*" + MONEY, body)
+    src = re.search(r"\bFrom:?[\s|*]*([^|\n*]+?)\s*(?:Your deposit|\||\*|\n|$)", body)
     if amt and re.search(r"you made a transfer|your transfer is complete", s):
         # money moving between your own Wealthsimple accounts (Spending → Savings bucket, Spending → TFSA): a transfer, never spending
         to = re.search(r"\bTo:\s*(.+?)(?:\s+(?:Track the status|We've moved|We\u2019ve moved|-{5,})|\n|$)", body)

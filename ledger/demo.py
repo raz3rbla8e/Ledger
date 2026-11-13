@@ -53,7 +53,7 @@ def etr_out(when, amt, who):
                  "This email was sent to you by Interac Corp., the owner of the Interac e-Transfer service, on behalf of Tangerine Bank", when)
 
 
-def ws_deposit(when, amt, payer="FORD MOTOR COMP"):
+def ws_deposit(when, amt, payer="ACME PAYROLL"):
     return _mail("Wealthsimple <notifications@o.wealthsimple.com>", "Direct deposit received",
                  f"| # We got your direct deposit! |\n| Amount: ${amt:,.2f} From: {payer} Your deposit is now available in your chequing account. |", when)
 

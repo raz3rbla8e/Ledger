@@ -65,7 +65,7 @@ for d in ["tangerine-4321", "rbc-chequing", "nbc-chequing", "tangerine-cc-9999",
 (inbox / "rbc-chequing" / "csv79.csv").write_text('"Account Type","Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"\nChequing,01234-5678,11/2/2026,,"e-Transfer - Autodeposit","JORDAN AVERY EXAMPLE",40.00,\nChequing,01234-5678,10/15/2026,,"Deposit","CANADA GST",129.00,\nChequing,01234-5678,10/20/2026,,"Monthly fee","",-4.00,\n')
 (inbox / "nbc-chequing" / "export.csv").write_text("Date;Description;Category;Debit;Credit;Balance\n2026-10-03;PRESTO FARE/ OTTAWA;Transport;3.50;;100.00\n2026-10-04;LCBO #123;;24.95;;75.05\n")
 (inbox / "tangerine-cc-9999" / "cc.csv").write_text("Transaction date,Transaction,Name,Memo,Amount\n10/23/2026,DEBIT,Spotify P48582C214,,15.81\n10/24/2026,DEBIT,MELT & GRILL,,14.68\n10/25/2026,DEBIT,UBER* EATS,,22.40\n10/26/2026,CREDIT,PAYMENT - THANK YOU,,-200.00\n")
-(inbox / "wealthsimple-cash" / "x.ofx").write_text("OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>WS123</BANKACCTFROM><BANKTRANLIST>\n<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261030120000<TRNAMT>2186.42<FITID>a1<NAME>FORD MOTOR CO CANADA PAYROLL</STMTTRN>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261031<TRNAMT>-500.00<FITID>a2<NAME>Wealthsimple Invest TFSA</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>")
+(inbox / "wealthsimple-cash" / "x.ofx").write_text("OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>WS123</BANKACCTFROM><BANKTRANLIST>\n<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261030120000<TRNAMT>2186.42<FITID>a1<NAME>ACME CORP CANADA PAYROLL</STMTTRN>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261031<TRNAMT>-500.00<FITID>a2<NAME>Wealthsimple Invest TFSA</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>")
 cfg["email"]["enabled"] = False
 print(run_sync(con, cfg))
 rows = [dict(r) for r in con.execute("SELECT id,account_id,date,amount,merchant,category,kind,status,link_id FROM transactions ORDER BY account_id,date")]
@@ -114,7 +114,7 @@ print("spoof blocked OK")
 WS_FOOT = "| Email or text messages carry the notice while the financial institutions securely transfer the money using existing payment networks. This email was sent to you by Interac Corp., the owner of the Interac e-Transfer service, on behalf of Wealthsimple |\n| |"
 ws = [
   mail("Wealthsimple <notifications@o.wealthsimple.com>", "Direct deposit received",
-       "| |\n| # We got your direct deposit! |\n\n| |\n| Amount: $992.89 From: FORD MOTOR COMP Your deposit is now available in your chequing account. |\n", "Wed, 28 Oct 2026 17:01:34 -0400"),
+       "| |\n| # We got your direct deposit! |\n\n| |\n| Amount: $1,234.56 From: ACME PAYROLL Your deposit is now available in your chequing account. |\n", "Wed, 28 Oct 2026 17:01:34 -0400"),
   mail("Wealthsimple <catch@payments.interac.ca>", "Interac e-Transfer: Your $1,850.00 transfer to PAT LANDLORD has been successfully deposited.",
        "| # Hi Jordan Example, |\n| ## Your transfer to PAT LANDLORD was successfully deposited. |\n| The $1,850.00 (CAD) you sent to PAT LANDLORD has been successfully deposited. |\n| Transfer Details |\n| Date: |\n| |\n\nOct 30, 2026\n\n| | Reference Number: |\n| |\n\nC1AnBKDbyBNc\n\n" + WS_FOOT, "Fri, 30 Oct 2026 11:26:14 -0400"),
   mail("Wealthsimple <catch@payments.interac.ca>", "Interac e-Transfer: Dad has accepted your transfer of $750.00",
@@ -130,7 +130,7 @@ cz = Categorizer(con, cfg)
 for e in ws: ingest_message(con, cfg, cz, e, {})
 from ledger.store import pair_transfers; pair_transfers(con); con.commit()
 q = lambda sql: [dict(r) for r in con.execute(sql)]
-pay = q("select * from transactions where amount=992.89")[0]
+pay = q("select * from transactions where amount=1234.56")[0]
 assert pay["account_id"].startswith("wealthsimple") and pay["category"] == "Salary" and pay["kind"] == "income", pay
 rent = q("select * from transactions where amount=-1850")[0]
 assert rent["account_id"].startswith("wealthsimple") and rent["category"] == "Rent" and rent["date"] == "2026-10-30", rent

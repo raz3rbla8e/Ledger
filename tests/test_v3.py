@@ -60,7 +60,7 @@ i = 0
 while d <= today:
     if (d - start).days % 14 == 0:
         ingest_message(con, cfg, cz, mail("Wealthsimple <notifications@o.wealthsimple.com>", "Direct deposit received",
-                       "| Amount: $1,600.00 From: FORD MOTOR COMP Your deposit is now available in your chequing account. |", d), {})
+                       "| Amount: $1,600.00 From: ACME PAYROLL Your deposit is now available in your chequing account. |", d), {})
     if d.day == 1:
         ingest_message(con, cfg, cz, mail("Wealthsimple <catch@payments.interac.ca>", "Interac e-Transfer: Your $1,050.00 transfer to PAT LANDLORD has been successfully deposited.",
                        f"The $1,050.00 (CAD) you sent to PAT LANDLORD has been successfully deposited.\nDate: {d:%b} {d.day}, {d.year}\n" + WSF, d), {})

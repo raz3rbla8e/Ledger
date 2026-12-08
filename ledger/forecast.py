@@ -117,7 +117,9 @@ def forecast(con, cfg, today=None, horizon=None, extra=None, scenario=None):
         for cat, f in fixed.items():
             if min(f["day"], 28) == d.day and not stopped(cat, d):
                 flow.append(("fixed", f["amount"], cat))
-        flow.append(("flex", flex, "Everyday spending"))
+        # away from home (back with family for the holidays): everyday spending drops to what you set (default $0/day)
+        away = [e for e in events if e.get("kind") == "away" and _d(e["start"]) <= d <= _d(e["end"])]
+        flow.append(("flex", min(float(e.get("everyday", 0)) for e in away) if away else flex, "Everyday spending"))
         for kind, amt, label in flow:
             bal += amt if kind == "income" else -amt
             monthly[mo][kind] += amt

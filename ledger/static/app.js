@@ -370,7 +370,7 @@ async function loadPlan() {
   // math
   $('#f-math').innerHTML = `<div class="math">${periodMath(D.period)}</div>`;
   $('#f-events').innerHTML = [...D.events].sort((a, b) => (a.date || a.start).localeCompare(b.date || b.start)).map(e => { const d = e.date || e.start; const amt = e.amount || e.budget || e.monthly;
-    return `<li><span class="when">${dshort(d)}</span><span><i class="dotk event"></i>${esc(e.name)} <span class="tag">${esc({ pause: 'paused', stop: 'ends', one_time: 'one-off', trip: 'trip', income: 'new income' }[e.kind] || e.kind)}</span>${e.end ? ` <span class="muted">→ ${dshort(e.end)}</span>` : ''}</span>
+    return `<li><span class="when">${dshort(d)}</span><span><i class="dotk event"></i>${esc(e.name)} <span class="tag">${esc({ pause: 'paused', stop: 'ends', one_time: 'one-off', trip: 'trip', income: 'new income', away: 'away, little spending' }[e.kind] || e.kind)}</span>${e.end ? ` <span class="muted">→ ${dshort(e.end)}</span>` : ''}</span>
     <span class="amt">${amt ? fmt(amt) : (e.kind === 'one_time' || e.kind === 'income' ? '<span class="muted">set amount</span>' : '')}</span></li>`; }).join('');
   const sv = D.savings, ms = sv.months.map(x => mname(x.month));
   $('#f-sav-sub').textContent = sv.of ? `Goal ${D.goal_pct}% · hit ${sv.hit} of last ${sv.of} months · kept ${fmt(sv.saved_6m)}, invested ${fmt(sv.invested_6m)}` : `Goal ${D.goal_pct}%`;

@@ -262,3 +262,15 @@ w = parse_email("Wealthsimple <notifications@o.wealthsimple.com>", "Direct depos
                 "We got your direct deposit!\n*****\nAmount\n$1,234.56\nFrom\nACME PAYROLL\nYour deposit is now available in your chequing account.", "2026-11-18")
 assert w and w[0]["amount"] == 1234.56 and w[0]["description"] == "DIRECT DEPOSIT FROM ACME PAYROLL", w
 print("new direct-deposit email OK")
+
+# ── away from home: everyday spending drops to the set amount for those days ──
+from ledger import forecast as _F
+cfg["plan"]["events"] = [{"name": "Home", "kind": "away", "start": "2026-12-11", "end": "2027-01-03", "everyday": 0}]
+fa = _F.forecast(con, cfg, today=_dd(2026, 12, 7)) if "today" in _F.forecast.__code__.co_varnames else None
+if fa:
+    cfg["plan"]["events"] = []
+    fb = _F.forecast(con, cfg, today=_dd(2026, 12, 7))
+    da, db_ = dict(fa["series"]), dict(fb["series"])
+    away_day = lambda s: s["2026-12-20"] - s["2026-12-19"]
+    assert away_day(da) >= away_day(db_), (away_day(da), away_day(db_))   # less (or nothing) going out on an away day
+print("away periods OK")

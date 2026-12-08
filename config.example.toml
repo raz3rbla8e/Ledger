@@ -62,6 +62,7 @@ auto_budgets = true
 horizon = "2027-09-30"
 
 # kind: stop · pause · one_time (amount, − = out) · income (monthly from date) · trip (budget, tags spending)
+#       · away (start/end; everyday spending drops to `everyday` $/day, default 0: home for the holidays)
 [[plan.events]]
 name = "Co-op ends — last paycheque"
 kind = "stop"
@@ -74,6 +75,13 @@ kind = "trip"
 start = "2026-12-13"
 end = "2026-12-21"
 budget = 0
+
+[[plan.events]]
+name = "Home for the holidays"
+kind = "away"
+start = "2026-12-11"
+end = "2027-01-03"
+everyday = 0
 
 [[goals]]
 name = "Emergency fund"

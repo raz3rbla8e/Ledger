@@ -215,8 +215,12 @@ def desired_ledger_entries(con, cfg):
     start = house_start(cfg)
     out = {}
     aside = list(settings(cfg).get("set_aside") or [])
-    for t in everyday_rows(con, cfg, start, "9999-12-31"):
-        if t["category"] in aside or not is_shared(cfg, t):
+    # From the start date on, splitting is automatic (by category, with your one-tap changes). Before it, only what
+    # you mark as split yourself goes on the tab: older purchases were settled the old way unless you say otherwise.
+    for t in everyday_rows(con, cfg, "2000-01-01", "9999-12-31"):
+        if t["category"] in aside:
+            continue
+        if not (is_shared(cfg, t) if t["date"] >= start else t["shared"] == 1):
             continue
         out[f"tx:{t['id']}"] = dict(ext_id=f"tx:{t['id']}", date=t["date"], what=t["merchant"] or t["description"] or "", amount=round(-t["amount"], 2),
                                     paid_by=me, for_whom="Both", category=t["category"] or "", type="Cost", source="ledger", tx_id=t["id"])
@@ -250,7 +254,9 @@ def refresh_local(con, cfg):
 def house(con, cfg):
     me, them = _names(cfg)
     start = house_start(cfg)
-    rows = [dict(r) for r in con.execute("SELECT * FROM house_entries WHERE date>=? ORDER BY date DESC, id DESC", (start,))]
+    # everything on the tab counts, whatever its date: the roommate's sheet rows, and your rows (which already follow the
+    # start-date rule above)
+    rows = [dict(r) for r in con.execute("SELECT * FROM house_entries ORDER BY date DESC, id DESC")]
     bal = 0.0   # + means the roommate owes you
     for r in rows:
         a = r["amount"]
@@ -266,5 +272,6 @@ def house(con, cfg):
         r["effect"] = round(eff, 2)
     month = date.today().isoformat()[:7]
     spent_month = round(sum(r["amount"] for r in rows if r["type"] == "Cost" and r["date"][:7] == month), 2)
-    return dict(me=me, roommate=them, balance=round(bal, 2), entries=rows[:200], start=start, month_total=spent_month,
+    since = min([start] + [r["date"] for r in rows])
+    return dict(me=me, roommate=them, balance=round(bal, 2), entries=rows[:200], start=since, month_total=spent_month,
                 connected=__import__("ledger.house_sync", fromlist=["x"]).configured(), last_sync=None)

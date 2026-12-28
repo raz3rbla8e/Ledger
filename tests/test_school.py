@@ -160,6 +160,21 @@ M = api.month_page(con, cfg, "2027-01")
 check("month page", M["active"] and len(M["weeks"]) == 4 and M["budget"] == 800, (len(M["weeks"]), M["budget"]))
 check("house page", "balance" in api.house_page(con, cfg))
 
+# before the tab's start date: only purchases you mark as split go on, and the roommate's sheet rows always count
+cfg["house"]["start"] = "2027-01-04"
+old_default = tx("2026-12-20", -30, "Groceries", "Old shop")           # split by category, but before the start: stays off
+old_marked = tx("2026-12-21", -40, "Groceries", "Old marked", shared=1)  # marked split by hand: goes on
+school.refresh_local(con, cfg)
+ids = {r["ext_id"] for r in con.execute("SELECT ext_id FROM house_entries WHERE source='ledger'")}
+check("pre-start: only hand-marked splits go on the tab", f"tx:{old_marked}" in ids and f"tx:{old_default}" not in ids)
+con.execute("INSERT INTO house_entries(ext_id, date, what, amount, paid_by, for_whom, category, type, source) "
+            "VALUES ('form:old','2026-12-17','Internet',100,'Sam','Both','Internet & Phone','Cost','sheet')")
+bal0 = school.house(con, cfg)["balance"]
+check("pre-start sheet rows still count", any(e["ext_id"] == "form:old" for e in school.house(con, cfg)["entries"]))
+con.execute("DELETE FROM house_entries WHERE ext_id='form:old'"); con.execute("DELETE FROM transactions WHERE id IN (?,?)", (old_default, old_marked))
+school.refresh_local(con, cfg)
+cfg["house"].pop("start")
+
 # messages
 from ledger import notify  # noqa: E402
 import datetime as _dt  # noqa: E402

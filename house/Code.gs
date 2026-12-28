@@ -27,28 +27,13 @@ function setup() {
   let sh = ss.getSheetByName('Entries') || ss.getSheets()[0];
   sh.setName('Entries');
   if (sh.getLastRow() === 0) sh.appendRow(HEAD);
-  sh.getRange(1, 1, 1, HEAD.length).setFontWeight('bold');
-  sh.setFrozenRows(1);
-  sh.getRange('A:A').setNumberFormat('yyyy-mm-dd');
-  sh.getRange('C:C').setNumberFormat('$#,##0.00');
   const v = SpreadsheetApp.newDataValidation;
   sh.getRange('D2:D').setDataValidation(v().requireValueInList([ME, ROOMMATE]).build());
   sh.getRange('E2:E').setDataValidation(v().requireValueInList(['Both', ME + ' only', ROOMMATE + ' only']).build());
   sh.getRange('G2:G').setDataValidation(v().requireValueInList(['Cost', 'Settle-up']).build());
 
-  let sum = ss.getSheetByName('Tab') || ss.insertSheet('Tab');
-  sum.clear();
-  sum.getRange('A1:B1').setValues([['Who owes whom', '']]).setFontWeight('bold');
-  // + means ROOMMATE owes ME. A cost paid by ME for Both: half is theirs. For "X only": all of it is X's.
-  const f = `=SUMPRODUCT((Entries!G2:G="Cost")*(Entries!D2:D="${ME}")*((Entries!E2:E="Both")*Entries!C2:C/2+(Entries!E2:E="${ROOMMATE} only")*Entries!C2:C))` +
-            `-SUMPRODUCT((Entries!G2:G="Cost")*(Entries!D2:D="${ROOMMATE}")*((Entries!E2:E="Both")*Entries!C2:C/2+(Entries!E2:E="${ME} only")*Entries!C2:C))` +
-            `+SUMPRODUCT((Entries!G2:G="Settle-up")*(Entries!D2:D="${ME}")*Entries!C2:C)-SUMPRODUCT((Entries!G2:G="Settle-up")*(Entries!D2:D="${ROOMMATE}")*Entries!C2:C)`;
-  sum.getRange('B3').setFormula(f).setNumberFormat('$#,##0.00').setFontWeight('bold').setFontSize(16);
-  sum.getRange('A3').setFormula(`=IF(B3>0.005,"${ROOMMATE} owes ${ME}",IF(B3<-0.005,"${ME} owes ${ROOMMATE}","All square"))`).setFontSize(16);
-  sum.getRange('A5:B5').setValues([['This month, total house costs', '']]);
-  sum.getRange('B5').setFormula('=SUMPRODUCT((Entries!G2:G="Cost")*(TEXT(Entries!A2:A,"yyyy-mm")=TEXT(TODAY(),"yyyy-mm"))*Entries!C2:C)').setNumberFormat('$#,##0.00');
-  sum.getRange('B3').setNote('Amount shown as the absolute value in A3. Positive = ' + ROOMMATE + ' owes ' + ME + '.');
-  ss.setActiveSheet(sum);
+  styleEntries_(sh);
+  buildSummary_(ss);
 
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('TOKEN')) props.setProperty('TOKEN', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
@@ -73,6 +58,85 @@ function setup() {
   Logger.log('Form link for ' + ROOMMATE + ' (bookmark it on her phone): ' + form.getPublishedUrl());
   Logger.log('Ledger token (paste into Ledger, keep it private): ' + props.getProperty('TOKEN'));
   Logger.log('Next: Deploy → New deployment → Web app → Execute as Me, access Anyone → copy the URL into Ledger.');
+}
+
+// ───────── how the sheet looks (safe to re-run: setup rebuilds the Summary and restyles Entries) ─────────
+const INK = '#1B1A17', MUTED = '#8F887C', PAPER = '#FBF8F2', LINE = '#E4DCCD', GREEN = '#0E7F5A', RED = '#C8372D', SOFT = '#F1ECE2';
+
+function styleEntries_(sh) {
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, HEAD.length).setBackground(INK).setFontColor('#FFFFFF').setFontWeight('bold').setVerticalAlignment('middle');
+  sh.setRowHeight(1, 32);
+  sh.getBandings().forEach(b => b.remove());
+  sh.getRange(1, 1, sh.getMaxRows(), 7).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+    .setHeaderRowColor(INK).setFirstRowColor('#FFFFFF').setSecondRowColor(PAPER);
+  sh.getRange('A2:A').setNumberFormat('mmm d, yyyy');
+  sh.getRange('C2:C').setNumberFormat('$#,##0.00');
+  [110, 240, 95, 90, 110, 140, 95].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.getRange('A:G').setFontFamily('Roboto').setFontSize(10);
+  sh.getRange('C:C').setHorizontalAlignment('right');
+  sh.hideColumns(8, 2);   // "Added by" and "ID": Ledger needs them, people don't
+  const rule = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$G2="Settle-up"')
+    .setBackground('#E3F1EA').setFontColor(GREEN).setRanges([sh.getRange('A2:G')]).build();
+  sh.setConditionalFormatRules([rule]);
+}
+
+function buildSummary_(ss) {
+  let sum = ss.getSheetByName('Summary') || ss.getSheetByName('Tab') || ss.insertSheet('Summary');
+  sum.setName('Summary');
+  sum.clear(); sum.clearConditionalFormatRules();
+  sum.setHiddenGridlines(true);
+  sum.getRange('A1:Z60').setFontFamily('Roboto').setFontColor(INK).setVerticalAlignment('middle');
+  [230, 120, 24, 100, 210, 95, 85, 95, 85].forEach((w, i) => sum.setColumnWidth(i + 1, w));
+  const E = 'Entries!';
+  // + means ROOMMATE owes ME. A cost paid by ME for Both: half is theirs; "X only": all of it is X's. Kept out of sight in Z1.
+  const bal = `=SUMPRODUCT((${E}G2:G="Cost")*(${E}D2:D="${ME}")*((${E}E2:E="Both")*${E}C2:C/2+(${E}E2:E="${ROOMMATE} only")*${E}C2:C))` +
+              `-SUMPRODUCT((${E}G2:G="Cost")*(${E}D2:D="${ROOMMATE}")*((${E}E2:E="Both")*${E}C2:C/2+(${E}E2:E="${ME} only")*${E}C2:C))` +
+              `+SUMPRODUCT((${E}G2:G="Settle-up")*(${E}D2:D="${ME}")*${E}C2:C)-SUMPRODUCT((${E}G2:G="Settle-up")*(${E}D2:D="${ROOMMATE}")*${E}C2:C)`;
+  sum.getRange('Z1').setFormula(bal);
+  sum.hideColumns(26);
+
+  sum.getRange('A1').setValue('House costs').setFontSize(22).setFontWeight('bold');
+  sum.getRange('A2').setValue(`${ME} & ${ROOMMATE} · keeps itself up to date`).setFontColor(MUTED);
+  sum.setRowHeight(1, 40);
+
+  // the balance card
+  sum.getRange('A4:B6').setBackground(SOFT);
+  sum.getRange('A4').setFormula(`=IF(ABS(Z1)<0.005,"All square",IF(Z1>0,"${ROOMMATE} owes ${ME}","${ME} owes ${ROOMMATE}"))`).setFontSize(13).setFontColor(MUTED);
+  sum.getRange('A5').setFormula('=IF(ABS(Z1)<0.005,0,ABS(Z1))').setNumberFormat('$#,##0.00').setFontSize(30).setFontWeight('bold');
+  sum.getRange('A6').setValue('E-transfers between you are added on their own. Cash: use the form.').setFontSize(9).setFontColor(MUTED);
+  sum.setRowHeight(4, 28); sum.setRowHeight(5, 52); sum.setRowHeight(6, 24);
+  const card = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=ABS($Z$1)<0.005').setFontColor(GREEN).setRanges([sum.getRange('A5')]).build();
+
+  // this month
+  sum.getRange('A8').setFormula('="This month · "&TEXT(TODAY(),"mmmm")').setFontWeight('bold').setFontSize(12);
+  sum.getRange('A8:B8').setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID);
+  const m = `(TEXT(${E}A2:A,"yyyy-mm")=TEXT(TODAY(),"yyyy-mm"))*(${E}G2:G="Cost")`;
+  sum.getRange('A9:B11').setValues([['Total house costs', ''], [`${ME} paid`, ''], [`${ROOMMATE} paid`, '']]);
+  sum.getRange('B9').setFormula(`=SUMPRODUCT(${m}*${E}C2:C)`);
+  sum.getRange('B10').setFormula(`=SUMPRODUCT(${m}*(${E}D2:D="${ME}")*${E}C2:C)`);
+  sum.getRange('B11').setFormula(`=SUMPRODUCT(${m}*(${E}D2:D="${ROOMMATE}")*${E}C2:C)`);
+  sum.getRange('B9:B11').setNumberFormat('$#,##0.00').setHorizontalAlignment('right');
+  sum.getRange('A9:B9').setFontWeight('bold');
+
+  // by category, this month
+  sum.getRange('A13').setValue('By category · this month').setFontWeight('bold').setFontSize(12);
+  sum.getRange('A13:B13').setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID);
+  sum.getRange('A14').setFormula(`=IFERROR(QUERY(${E}A2:G,"select F, sum(C) where G='Cost' and A is not null and month(A)="&(MONTH(TODAY())-1)&" and year(A)="&YEAR(TODAY())&" group by F order by sum(C) desc label F '', sum(C) ''",0),"Nothing yet this month")`);
+  sum.getRange('B14:B40').setNumberFormat('$#,##0.00').setHorizontalAlignment('right');
+
+  // latest
+  sum.getRange('D1').setValue('Latest').setFontSize(16).setFontWeight('bold');
+  sum.getRange('D2').setValue('Newest first · full list on the Entries tab').setFontColor(MUTED);
+  sum.getRange('D4').setFormula(`=QUERY(${E}A2:G,"select A, B, C, D, E, G where A is not null order by A desc limit 25 label A 'Date', B 'What', C 'Amount', D 'Paid by', E 'For', G 'Type'",0)`);
+  sum.getRange('D4:I4').setFontWeight('bold').setFontColor(MUTED).setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID);
+  sum.getRange('D5:D40').setNumberFormat('mmm d');
+  sum.getRange('F5:F40').setNumberFormat('$#,##0.00').setHorizontalAlignment('right');
+  sum.getRange('D4:I40').setFontSize(10);
+  const settle = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$I5="Settle-up"').setFontColor(GREEN).setRanges([sum.getRange('D5:I40')]).build();
+  sum.setConditionalFormatRules([card, settle]);
+  ss.setActiveSheet(sum);
+  ss.moveActiveSheet(1);
 }
 
 function onFormSubmit(e) {

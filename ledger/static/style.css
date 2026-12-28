@@ -367,7 +367,7 @@ details.more[open]{padding-bottom:20px}
   #nav{display:none}
   .top-r{margin-left:auto}
   .gear{display:grid}
-  #lastsync{display:none}
+  #lastsync{font-size:12px}
   main{padding:4px 14px calc(92px + env(safe-area-inset-bottom))}
   .hero{padding:22px 20px 16px;border-radius:24px}
   .hero-row{flex-direction:column;gap:14px}
@@ -437,3 +437,9 @@ body.p-month .top-r #month{display:block}
 .msgs li>div:first-child{font-weight:600}
 .msgs li.empty{color:var(--ink-3)}
 .it-m .desc{flex-wrap:wrap;white-space:normal}
+.hs-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
+.hs-bar p{margin:0;font-size:13px;color:var(--ink-3)}
+.btn.sync{display:inline-flex;align-items:center;gap:7px}
+.btn.sync svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.sync.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}

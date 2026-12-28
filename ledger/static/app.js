@@ -28,6 +28,7 @@ function go(p) {
   document.body.className = 'p-' + p;
   location.hash = p;
   window.scrollTo(0, 0);
+  api('/api/version').then(v => setSync(v.last_sync)).catch(() => {});
   return load();
 }
 $$('#nav a, #tabbar a').forEach(a => a.onclick = () => go(a.dataset.p));
@@ -173,6 +174,10 @@ function termMonths(T) { const out = []; if (!T.start) return [thisMonth]; let d
   while (d <= e) { out.push(d.toISOString().slice(0, 7)); d = new Date(d.getFullYear(), d.getMonth() + 1, 15); } return out; }
 
 // ───────── HOUSE ─────────
+$('#hs-sync').onclick = async () => { const b = $('#hs-sync'); b.disabled = true; b.classList.add('spin');
+  try { const r = await api('/api/house/sync', { method: 'POST' });
+    toast(r.ok ? (r.pulled || r.pushed || r.removed ? `Synced · ${r.pulled} on the sheet, ${r.pushed} sent, ${r.removed} removed` : 'Synced · nothing new') : (r.error || 'Sync failed'));
+  } finally { b.disabled = false; b.classList.remove('spin'); loadHouse(); } };
 async function loadHouse() {
   const H = await api('/api/house');
   const b = H.balance, them = H.roommate || 'your roommate';
@@ -180,7 +185,8 @@ async function loadHouse() {
   $('#hs-eyebrow').textContent = Math.abs(b) < 0.5 ? 'House tab' : b > 0 ? `${them} owes you` : `You owe ${them}`;
   $('#hs-sub').innerHTML = `Since ${dshort(H.start)}. This month the house spent <b>${fmt2(H.month_total)}</b> together.` + (Math.abs(b) >= 0.5 ? ` Settle up with an e-transfer and Ledger adds it to the tab by itself.` : '');
   $('#hs-setup').classList.toggle('hidden', H.connected);
-  $('#hs-status').innerHTML = H.connected ? `Shared sheet connected · last synced ${ago(H.last_sync)}` : 'Shared sheet not connected yet — showing your side only';
+  $('#hs-status').innerHTML = H.connected ? `Shared sheet connected · synced ${ago(H.last_sync)} · checks every 10 min on its own` : 'Shared sheet not connected yet — showing your side only';
+  $('#hs-sync').classList.toggle('hidden', !H.connected);
   $('#hs-list').innerHTML = H.entries.length ? H.entries.map(e => {
     const eff = e.effect, who = e.paid_by === H.me ? 'You' : e.paid_by;
     const what = e.type === 'Settle-up' ? `${who === 'You' ? 'You' : esc(who)} paid ${who === 'You' ? esc(them) : 'you'} back` : esc(e.what || e.category || 'House');
@@ -315,6 +321,7 @@ $('#syncbtn').onclick = async () => { const b = $('#syncbtn'); b.disabled = true
 // live: refresh the open page when new data lands (sync, Apple Pay tap, edits on another device)
 setInterval(async () => { if (document.hidden) return; try { const v = (await api('/api/version')).version;
   if (VERSION != null && v !== VERSION) { VERSION = v; await load(); toast('Updated'); } } catch (e) { } }, 15000);
+setInterval(() => { if (!document.hidden) api('/api/version').then(v => setSync(v.last_sync)).catch(() => {}); }, 60000);
 
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.more') && e.target.open) Object.values(charts).forEach(c => c.resize()); }, true);
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== page && $('#p-' + h)) go(h); });

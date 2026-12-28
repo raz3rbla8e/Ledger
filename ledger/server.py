@@ -175,7 +175,8 @@ def make_handler(con, cfg):
             month = q.get("month") or date.today().strftime("%Y-%m")
             from . import api as pages
             if path == "/api/version":
-                return self._json({"version": pages._version(con)})
+                last = con.execute("SELECT at FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
+                return self._json({"version": pages._version(con), "last_sync": last["at"] if last else None})
             if path == "/api/week":
                 return self._json(pages.week_page(con, cfg))
             if path == "/api/month":
@@ -311,6 +312,17 @@ def make_handler(con, cfg):
                         updater.check(con, cfg, log=LOG[0], force=True)
                 threading.Thread(target=go, daemon=True).start()
                 return self._json({"status": "checking"})
+            if path == "/api/house/sync":  # the House page's "Sync now": just the shared sheet, both ways
+                from .house_sync import configured, sync as house_sync
+                if not configured():
+                    return self._json({"ok": False, "error": "The shared sheet isn't connected yet"})
+                try:
+                    with LOCK:
+                        r = house_sync(con, cfg)
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)})
+                self._bump()
+                return self._json(r)
             if path == "/api/sync":
                 logs = []
                 s = run_sync(con, cfg, logs.append)

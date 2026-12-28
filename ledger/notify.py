@@ -31,6 +31,8 @@ def _queue(con, key, title, body, urgent=False):
 def detect(con, cfg, today=None):
     con.executescript(SCHEMA)
     today = today or date.today()
+    if cfg.get("school", {}).get("start"):
+        return detect_school(con, cfg, today)
     nc = cfg["notify"]
     big = float(nc.get("large_purchase", 150))
     last_id = int((con.execute("SELECT value FROM meta WHERE key='notified_upto'").fetchone() or {"value": 0})["value"] or 0)
@@ -102,32 +104,7 @@ def detect(con, cfg, today=None):
                f"After this pay's share of the bills, you've spent {money0(-pp['left'])} more than it leaves. "
                f"That comes out of the next one. Keep it light until {until}.", True)
 
-    # subscription price changes: only real subscriptions, and only against the same merchant's charge about a month
-    # earlier (so a hydro bill that varies, Dad's transfers, or Apple's two different monthly charges never trip it)
-    recent14 = (today - timedelta(days=14)).isoformat()
-    subs = tuple(planner.SUBSCRIPTIONS)
-    q = ",".join("?" * len(subs))
-    for t in con.execute(f"SELECT id, merchant, date, -amount a FROM transactions WHERE category IN ({q}) AND kind='expense' AND date>=?",
-                         (*subs, recent14)).fetchall():
-        d0 = date.fromisoformat(t["date"])
-        before = [r[0] for r in con.execute("SELECT -amount FROM transactions WHERE merchant=? AND kind='expense' AND date BETWEEN ? AND ?",
-                                            (t["merchant"], (d0 - timedelta(days=38)).isoformat(), (d0 - timedelta(days=22)).isoformat()))]
-        if len(before) == 1 and abs(before[0] - t["a"]) >= 0.5 and abs(before[0] - t["a"]) / before[0] > 0.04:
-            diff = t["a"] - before[0]
-            _queue(con, f"price:{t['merchant']}:{t['a']}", f"📈 {t['merchant']} went {'up' if diff > 0 else 'down'} to {money(t['a'])}",
-                   f"{t['merchant']} charged {money(t['a'])} on {t['date']}, up from {money(before[0])} last month "
-                   f"({'+' if diff > 0 else '−'}{money0(abs(diff) * 12)}/yr). Ledger now counts the new price in your bills."
-                   .replace("up from", "up from" if diff > 0 else "down from"))
-    for s_ in ins.recurring(con):
-        if s_["active"] and s_["count"] == 3 and s_["cadence"] == "monthly" and s_["category"] in planner.SUBSCRIPTIONS:
-            _queue(con, f"newsub:{s_['merchant']}", f"🔁 New subscription: {s_['merchant']}",
-                   f"{s_['merchant']} has charged {money(s_['amount'])} three months running ({money0(s_['yearly_cost'])}/yr). Still using it?")
-    # a subscription you said you cancelled, charging again
-    for t in con.execute("SELECT id, merchant, date, -amount a FROM transactions WHERE kind='expense' AND date>=?", (recent14,)).fetchall():
-        if t["merchant"] and state.is_cancelled(t["merchant"]):
-            _queue(con, f"zombie:{t['id']}", f"⚠️ {t['merchant']} charged you again",
-                   f"{t['merchant']} charged {money(t['a'])} on {t['date']}, but you told Ledger you cancelled it. "
-                   "Worth checking the cancellation went through, and asking for a refund.", True)
+    _subs_watch(con, today)
 
     # low balance alerts from the bank → tell him where to pull money from
     for h in con.execute("SELECT * FROM balance_hints WHERE date>=?", ((today - timedelta(days=2)).isoformat(),)):
@@ -171,17 +148,7 @@ def detect(con, cfg, today=None):
     except Exception:
         pass
 
-    # intake health
-    for src in con.execute("SELECT * FROM sources WHERE fail_streak>=3"):
-        _queue(con, f"health:{src['key']}:{(src['last_error_at'] or '')[:10]}", "🩺 Ledger can't read an inbox",
-               f"{src['key']}: {src['last_error']}. Until this is fixed, transactions from it are missing. "
-               "Usually: the Gmail app password was revoked/changed — make a new one and put it in .env.", True)
-    fresh = con.execute("SELECT msg_id FROM unparsed WHERE resolved=0 AND date>=? ORDER BY msg_id", ((today - timedelta(days=2)).isoformat(),)).fetchall()
-    unp = len(fresh)
-    if unp:
-        _queue(con, "unparsed:" + ",".join(r[0][-12:] for r in fresh), "🧩 A bank email couldn't be read" if unp == 1 else "🧩 Some bank emails couldn't be read",
-               f"{unp} bank email(s) didn't match any reader. Start Ollama (local AI) and Ledger will read them itself, "
-               "or check System → Unread emails.")
+    _intake_watch(con, today)
 
     # morning brief
     mb = nc.get("morning_brief", "08:30")
@@ -209,6 +176,112 @@ def detect(con, cfg, today=None):
         lm = (today - timedelta(days=1)).strftime("%Y-%m")
         _queue(con, f"monthly:{lm}", f"🗓️ {datetime.strptime(lm, '%Y-%m'):%B} wrap-up", monthly_report(con, cfg, lm))
     con.commit()
+
+
+def _subs_watch(con, today):
+    # subscription price changes: only real subscriptions, and only against the same merchant's charge about a month
+    # earlier (so a hydro bill that varies, Dad's transfers, or Apple's two different monthly charges never trip it)
+    recent14 = (today - timedelta(days=14)).isoformat()
+    subs = tuple(planner.SUBSCRIPTIONS)
+    q = ",".join("?" * len(subs))
+    for t in con.execute(f"SELECT id, merchant, date, -amount a FROM transactions WHERE category IN ({q}) AND kind='expense' AND date>=?",
+                         (*subs, recent14)).fetchall():
+        d0 = date.fromisoformat(t["date"])
+        before = [r[0] for r in con.execute("SELECT -amount FROM transactions WHERE merchant=? AND kind='expense' AND date BETWEEN ? AND ?",
+                                            (t["merchant"], (d0 - timedelta(days=38)).isoformat(), (d0 - timedelta(days=22)).isoformat()))]
+        if len(before) == 1 and abs(before[0] - t["a"]) >= 0.5 and abs(before[0] - t["a"]) / before[0] > 0.04:
+            diff = t["a"] - before[0]
+            _queue(con, f"price:{t['merchant']}:{t['a']}", f"📈 {t['merchant']} went {'up' if diff > 0 else 'down'} to {money(t['a'])}",
+                   f"{t['merchant']} charged {money(t['a'])} on {t['date']}, up from {money(before[0])} last month "
+                   f"({'+' if diff > 0 else '−'}{money0(abs(diff) * 12)}/yr). Ledger now counts the new price in your bills."
+                   .replace("up from", "up from" if diff > 0 else "down from"))
+    for s_ in ins.recurring(con):
+        if s_["active"] and s_["count"] == 3 and s_["cadence"] == "monthly" and s_["category"] in planner.SUBSCRIPTIONS:
+            _queue(con, f"newsub:{s_['merchant']}", f"🔁 New subscription: {s_['merchant']}",
+                   f"{s_['merchant']} has charged {money(s_['amount'])} three months running ({money0(s_['yearly_cost'])}/yr). Still using it?")
+    # a subscription you said you cancelled, charging again
+    for t in con.execute("SELECT id, merchant, date, -amount a FROM transactions WHERE kind='expense' AND date>=?", (recent14,)).fetchall():
+        if t["merchant"] and state.is_cancelled(t["merchant"]):
+            _queue(con, f"zombie:{t['id']}", f"⚠️ {t['merchant']} charged you again",
+                   f"{t['merchant']} charged {money(t['a'])} on {t['date']}, but you told Ledger you cancelled it. "
+                   "Worth checking the cancellation went through, and asking for a refund.", True)
+
+
+
+def _intake_watch(con, today):
+    # intake health
+    for src in con.execute("SELECT * FROM sources WHERE fail_streak>=3"):
+        _queue(con, f"health:{src['key']}:{(src['last_error_at'] or '')[:10]}", "🩺 Ledger can't read an inbox",
+               f"{src['key']}: {src['last_error']}. Until this is fixed, transactions from it are missing. "
+               "Usually: the Gmail app password was revoked/changed — make a new one and put it in .env.", True)
+    fresh = con.execute("SELECT msg_id FROM unparsed WHERE resolved=0 AND date>=? ORDER BY msg_id", ((today - timedelta(days=2)).isoformat(),)).fetchall()
+    unp = len(fresh)
+    if unp:
+        _queue(con, "unparsed:" + ",".join(r[0][-12:] for r in fresh), "🧩 A bank email couldn't be read" if unp == 1 else "🧩 Some bank emails couldn't be read",
+               f"{unp} bank email(s) didn't match any reader. Start Ollama (local AI) and Ledger will read them itself, "
+               "or check System → Unread emails.")
+
+
+
+# ───────────────────────── school term: two kinds of message, that's it ─────────────────────────
+
+def detect_school(con, cfg, today):
+    """A Sunday recap, and one heads-up a week when the week is nearly spent. Plus the few that mean Ledger itself
+    needs you (an unreadable bank email, an inbox it can't reach, a cancelled subscription charging again)."""
+    from . import school
+    last_id = int((con.execute("SELECT value FROM meta WHERE key='notified_upto'").fetchone() or {"value": 0})["value"] or 0)
+    top = con.execute("SELECT COALESCE(max(id),0) FROM transactions").fetchone()[0]
+    if top > last_id:
+        con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('notified_upto', ?)", (str(top),))
+    _subs_watch(con, today)
+    _intake_watch(con, today)
+    W = school.current_week(con, cfg, today)
+    if W and not W["before_term"] and W["current"]:
+        s = school.settings(cfg)
+        lim = float(s.get("heads_up_below", 40))
+        if W["left"] <= lim and today.weekday() < 6:   # Sunday has the recap instead
+            msg = (f"{money0(W['left'])} left for the week, until Sunday." if W["left"] >= 0 else
+                   f"You're {money0(-W['left'])} over this week. Next week starts at {money0(W['weekly'] + W['left'])} instead of {money0(W['weekly'])}.")
+            worst = sorted((b for b in W["buckets"] if b["target"] and b["spent"] > b["target"]), key=lambda b: b["target"] - b["spent"])
+            if worst:
+                msg += f"\nMost of it: {worst[0]['name'].lower()}, {money0(worst[0]['spent'])} of {money0(worst[0]['target'])}."
+            _queue(con, f"headsup:{W['start']}", "🟠 Week's nearly spent" if W["left"] >= 0 else "🔴 Over for the week", msg)
+        wk = cfg["notify"].get("weekly_report", "sun 19:00") or "sun 19:00"
+        day, hm = wk.split()
+        now = datetime.now()
+        if now.strftime("%a").lower().startswith(day[:3].lower()) and now.strftime("%H:%M") >= hm:
+            _queue(con, f"recap:{W['start']}", school_recap_title(W), school_recap(con, cfg, today))
+    con.commit()
+
+
+def school_recap_title(W):
+    return (f"📊 Week {W['n']}: {money0(W['spent'])} of {money0(W['allowance'])}" + (" ✓" if W["left"] >= 0 else f" ({money0(-W['left'])} over)"))
+
+
+def school_recap(con, cfg, today):
+    from . import school
+    W = school.current_week(con, cfg, today)
+    T = W["term"]
+    lines = [f"Week {W['n']} of {len(W['weeks'])} ({nice(W['start'], False)}–{nice(W['end'], False)}): spent {money0(W['spent'])} of {money0(W['allowance'])}."]
+    for b in W["buckets"]:
+        if b["target"] or b["spent"]:
+            mark = "" if not b["target"] else " ✓" if b["spent"] <= b["target"] else f"  ({money0(b['spent'] - b['target'])} over)"
+            lines.append(f"• {b['name']}: {money0(b['spent'])}" + (f" of {money0(b['target'])}" if b["target"] else "") + mark)
+    nxt = W["weekly"] - max(0.0, -W["left"])
+    lines.append("")
+    lines.append(f"Next week: {money0(nxt)}" + (f" (this week's {money0(-W['left'])} over comes off it)." if W["left"] < 0 else "."))
+    lines.append(f"Move {money0(W['weekly'])} from Savings to Spending tomorrow, and pay off the card tonight.")
+    if T.get("plan_end_left"):
+        diff = T["projected_end_left"] - T["plan_end_left"]
+        lines.append(f"End of April, if every week from here is on budget: {money0(T['projected_end_left'])}"
+                     + (f" ({money0(diff)} ahead of plan)." if diff > 0.5 else f" ({money0(-diff)} behind plan)." if diff < -0.5 else " (right on plan)."))
+    h = school.house(con, cfg)
+    if h["roommate"] and abs(h["balance"]) >= 1:
+        lines.append(f"House tab: {h['roommate']} owes you {money0(h['balance'])}." if h["balance"] > 0 else f"House tab: you owe {h['roommate']} {money0(-h['balance'])}.")
+    big = sorted(W["items"], key=lambda x: -x["cost"])[:3]
+    if big:
+        lines.append("Biggest: " + ", ".join(f"{x['what']} {money0(x['cost'])}" for x in big) + ".")
+    return "\n".join(lines)
 
 
 # ───────────────────────── reports ─────────────────────────
@@ -341,7 +414,7 @@ def flush(con, cfg, log=print):
         if quiet and not (r["urgent"] and r["key"].startswith(("big:", "odd:"))):
             continue
         ch = []
-        long = r["key"].startswith(("weekly:", "monthly:"))
+        long = r["key"].startswith(("weekly:", "monthly:", "recap:"))
         try:
             if telegram_ok(cfg) and send_telegram(cfg, f"{r['title']}\n\n{r['body']}"):
                 ch.append("telegram")

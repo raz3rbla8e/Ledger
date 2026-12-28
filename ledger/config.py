@@ -157,6 +157,7 @@ def load() -> dict:
     p.setdefault("horizon", "")
     cfg.setdefault("goals", [])
     p.setdefault("cancelled", [])
+    school_defaults(cfg)
     from . import state
     state.CANCELLED = {str(c).strip().lower() for c in p["cancelled"]}
     state.FIXED_TOLD = {k: float(v) for k, v in (p.get("fixed") or {}).items()}
@@ -169,3 +170,37 @@ def load() -> dict:
 
 def my_names(cfg) -> set:
     return {n.strip().upper() for n in cfg["me"]["names"] if n.strip()}
+
+
+SCHOOL_DEFAULTS = {
+    # A term with no paycheque: money moves from Savings to Spending once a week, and that's what you live on.
+    "start": "", "end": "",
+    "weekly": 200,                   # moved to Spending every Monday
+    "week_starts": "monday",
+    "carry_overspend": True,         # go over, and next week is smaller by that much (never topped up from Savings)
+    "heads_up_below": 40,            # one heads-up a week when this much or less is left
+    "targets": {"Groceries": 80, "Eating out": 35, "Hydro, gas & internet": 30, "Everything else": 55},
+    "buckets": {                     # Ledger category → weekly target bucket (anything not listed = Everything else)
+        "Groceries": "Groceries",
+        "Restaurants": "Eating out", "Coffee": "Eating out", "Food Delivery": "Eating out",
+        "Utilities": "Hydro, gas & internet", "Internet & Phone": "Hydro, gas & internet",
+    },
+    "split_by_default": ["Groceries", "Restaurants", "Coffee", "Food Delivery", "Alcohol", "Home Supplies", "General Shopping",
+                         "Utilities", "Internet & Phone", "Shared Costs", "Entertainment"],
+    "set_aside": ["Rent", "Line of Credit", "Software & AI", "Streaming & Music", "Family Support", "Debt Repayment",
+                  "Tuition & School", "Car Insurance"],   # paid from Savings, planned separately: not part of the week
+    "plan_end_left": 0,              # what the plan says is left on the last day if every week is exactly on budget
+    "checkpoints": {},               # "YYYY-MM-DD" = what Savings should be at or above that day
+}
+
+
+def school_defaults(cfg):
+    s = cfg.setdefault("school", {})
+    for k, v in SCHOOL_DEFAULTS.items():
+        s.setdefault(k, v.copy() if isinstance(v, (dict, list)) else v)
+    h = cfg.setdefault("house", {})
+    h.setdefault("me", "Me")
+    h.setdefault("roommate", "")
+    h.setdefault("sync_minutes", 10)
+    return cfg
+

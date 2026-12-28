@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TESTS = ["tests/test_pipeline.py", "tests/test_v3.py", "tests/test_v4.py", "tests/test_idle.py"]
+TESTS = ["tests/test_pipeline.py", "tests/test_v3.py", "tests/test_v4.py", "tests/test_idle.py", "tests/test_school.py"]
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _lock = threading.Lock()
 STATE = {"checked": None, "status": "not checked yet", "version": None, "error": None}

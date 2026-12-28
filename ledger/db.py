@@ -104,10 +104,30 @@ MIGRATIONS = [
     ("accounts", "hidden", "INTEGER DEFAULT 0"),
     ("accounts", "liquid", "INTEGER DEFAULT 1"),
     ("unparsed", "raw", "BLOB"),
+    ("transactions", "shared", "INTEGER"),   # split with the roommate? NULL = Ledger decides from the category
 ]
 
 
+HOUSE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS house_entries (
+  id INTEGER PRIMARY KEY,
+  ext_id TEXT UNIQUE,          -- 'tx:<transaction id>' for yours, 'form:<timestamp>' / 'row:<n>' for the sheet's
+  date TEXT NOT NULL,
+  what TEXT,
+  amount REAL NOT NULL,        -- always positive
+  paid_by TEXT NOT NULL,       -- one of the two names in [house] (me / roommate)
+  for_whom TEXT DEFAULT 'Both',-- 'Both' (split 50/50) | one name (that person owes all of it)
+  category TEXT,
+  type TEXT DEFAULT 'Cost',    -- 'Cost' | 'Settle-up'
+  source TEXT,                 -- 'ledger' (from your bank emails) | 'sheet' (form or typed in the sheet)
+  tx_id INTEGER,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+"""
+
+
 def _migrate(con):
+    con.executescript(HOUSE_SCHEMA)
     for table, col, typ in MIGRATIONS:
         cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         if col not in cols:
@@ -142,7 +162,7 @@ def _migrate(con):
     have = {r[0] for r in con.execute("SELECT name FROM categories")}
     extra = [("Shared Costs", "Housing", "expense"), ("Parking & Tolls", "Transport", "expense"), ("Line of Credit", "Transfers", "transfer"),
              ("Debt Repayment", "People & Giving", "expense"), ("Trip Spending", "Travel", "expense"),
-             ("Gambling", "Fun", "expense")]
+             ("Gambling", "Fun", "expense"), ("House settle-up", "Transfers", "transfer")]
     n = con.execute("SELECT COALESCE(max(sort),0) FROM categories").fetchone()[0]
     for name, grp, kind in extra:
         if have and name not in have:

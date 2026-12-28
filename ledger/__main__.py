@@ -162,7 +162,7 @@ def main(argv=None):
             pass
     ap = argparse.ArgumentParser(prog="ledger", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", nargs="?", default="run",
-                    choices=["run", "setup", "status", "sync", "serve", "accounts", "recat", "autostart", "demo", "ask", "report", "mcp", "import"])
+                    choices=["run", "setup", "status", "sync", "serve", "accounts", "recat", "autostart", "demo", "ask", "report", "mcp", "import", "house"])
     ap.add_argument("rest", nargs="*", help="question for `ask`")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=None)
@@ -194,6 +194,23 @@ def main(argv=None):
         return setup(cfg, auto=a.auto)
     if a.cmd == "status":
         sys.exit(status(cfg, con))
+    if a.cmd == "house":  # connect the shared house sheet: you paste the web app address and token yourself
+        import getpass
+        from . import secrets_store
+        from .house_sync import sync as house_sync
+        env = cfg["_home"] / ".env"
+        print("Connect the shared house sheet. Both values come from the Apps Script setup (see house/README.md).")
+        url = input("Web app URL (starts with https://script.google.com/): ").strip()
+        tok = getpass.getpass("Token (hidden as you type or paste): ").strip()
+        if not url.startswith("https://script.google.com/") or len(tok) < 20:
+            sys.exit("That doesn't look right — nothing was saved.")
+        secrets_store.set("LEDGER_HOUSE_URL", url, env)
+        secrets_store.set("LEDGER_HOUSE_TOKEN", tok, env)
+        try:
+            print("Connected:", house_sync(con, cfg))
+        except Exception as e:
+            sys.exit(f"Saved, but the first sync failed: {e}")
+        return
     if a.cmd == "sync":
         from .sync import run_sync
         print(run_sync(con, cfg))

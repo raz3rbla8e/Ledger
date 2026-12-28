@@ -176,6 +176,12 @@ def make_handler(con, cfg):
             from . import api as pages
             if path == "/api/version":
                 return self._json({"version": pages._version(con)})
+            if path == "/api/week":
+                return self._json(pages.week_page(con, cfg))
+            if path == "/api/month":
+                return self._json(pages.month_page(con, cfg, month))
+            if path == "/api/house":
+                return self._json(pages.house_page(con, cfg))
             if path == "/api/today":
                 return self._json(pages.today_page(con, cfg, month))
             if path == "/api/spending":
@@ -226,6 +232,9 @@ def make_handler(con, cfg):
                     accounts=ins.accounts(con, cfg),
                     rules=[dict(r) for r in con.execute("SELECT * FROM rules ORDER BY origin, id DESC")],
                     inbox=str(cfg["_inbox"]),
+                    split_default=(cfg.get("school") or {}).get("split_by_default") or [],
+                    set_aside=(cfg.get("school") or {}).get("set_aside") or [],
+                    school=bool((cfg.get("school") or {}).get("start")),
                 ))
             return self._json({"error": "not found"}, 404)
 
@@ -354,6 +363,24 @@ def make_handler(con, cfg):
                     con.execute("INSERT OR IGNORE INTO goals(name, target, due, priority) VALUES (?,?,?,?)",
                                 (b["name"], float(b.get("target") or 0), b.get("due"), int(b.get("priority") or 5)))
                 con.commit()
+                self._bump()
+                return self._json({"ok": True})
+            if path == "/api/split":  # one tap: split with the roommate or not (null = back to the category's default)
+                v = b.get("shared")
+                con.execute("UPDATE transactions SET shared=? WHERE id=?", (None if v is None else int(bool(v)), int(b["id"])))
+                con.commit()
+                from . import school
+                school.refresh_local(con, cfg)
+
+                def push():
+                    try:
+                        from .house_sync import configured, sync as house_sync
+                        if configured():
+                            with LOCK:
+                                house_sync(con, cfg)
+                    except Exception as e:
+                        LOG[0](f"house sheet: {e}")
+                threading.Thread(target=push, daemon=True).start()
                 self._bump()
                 return self._json({"ok": True})
             if path == "/api/unparsed/dismiss":

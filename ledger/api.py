@@ -242,3 +242,37 @@ def _updates(cfg):
     u = updater._settings(cfg)
     return dict(updater.STATE, current=updater.current_version(), auto=u["auto"], every=u["every_minutes"], branch=u["branch"],
                 method="git" if updater.find_git() and (updater.ROOT / ".git").exists() else "download")
+
+
+# ───────── school term pages ─────────
+
+def week_page(con, cfg, today=None):
+    from . import school
+    if not school.active(cfg):
+        return dict(active=False)
+    W = school.current_week(con, cfg, today)
+    last = con.execute("SELECT at FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(active=True, week=W, house=_house_brief(con, cfg), messages=_live_messages(con)[:4],
+                review=con.execute("SELECT count(*) FROM transactions WHERE reviewed=0").fetchone()[0],
+                last_sync=last["at"] if last else None, version=_version(con))
+
+
+def month_page(con, cfg, month):
+    from . import school
+    if not school.active(cfg):
+        return dict(active=False)
+    return dict(active=True, **school.month_view(con, cfg, month))
+
+
+def _house_brief(con, cfg):
+    from . import school
+    h = school.house(con, cfg)
+    return dict(balance=h["balance"], roommate=h["roommate"], me=h["me"], connected=h["connected"])
+
+
+def house_page(con, cfg):
+    from . import school
+    h = school.house(con, cfg)
+    r = con.execute("SELECT value FROM meta WHERE key='house_last_sync'").fetchone()
+    h["last_sync"] = r["value"] if r else None
+    return h

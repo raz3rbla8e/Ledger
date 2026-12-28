@@ -44,6 +44,15 @@ def run_sync(con, cfg, log=print):
     except Exception as e:
         log(f"  autopilot: error — {e}")
         traceback.print_exc()
+    if cfg.get("school", {}).get("start"):
+        try:
+            from .house_sync import sync as house_sync
+            summary["house"] = house_sync(con, cfg)
+            if summary["house"].get("connected"):
+                source_ok(con, "house sheet", "sheet", summary["house"].get("pulled", 0))
+        except Exception as e:
+            log(f"  house sheet: error — {e}")
+            source_fail(con, "house sheet", "sheet", e)
     try:
         from .notify import detect, flush
         detect(con, cfg)

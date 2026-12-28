@@ -207,8 +207,9 @@ def quality(con, cfg):
     spoof = con.execute("SELECT count(*) FROM unparsed WHERE reason LIKE 'QUARANTINED%'").fetchone()[0]
     q.append(dict(label="Unreadable / blocked emails", value=str(bad), ok=bad == 0, hint=f"{spoof} blocked as possible fakes" if spoof else ""))
     pos = cash_position(con)
-    q.append(dict(label="Balances known", value="all" if pos["complete"] else f"missing {len(pos['missing'])}", ok=pos["complete"],
-                  hint="type them once below" if not pos["complete"] else ""))
+    if not (cfg.get("school") or {}).get("start"):  # the school plan doesn't use balances
+        q.append(dict(label="Balances known", value="all" if pos["complete"] else f"missing {len(pos['missing'])}", ok=pos["complete"],
+                      hint="type them once below" if not pos["complete"] else ""))
     b = con.execute("SELECT value FROM meta WHERE key='last_backup'").fetchone()
     q.append(dict(label="Last backup", value=b["value"].replace("ledger-", "").replace(".db", "") if b else "not yet", ok=bool(b), hint="kept 14 days"))
     return q

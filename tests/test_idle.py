@@ -235,6 +235,12 @@ assert w and w[0]["amount"] == -100.0 and w[0]["description"] == "TRANSFER TO TF
 w = parse_email("Wealthsimple <notifications@o.wealthsimple.com>", "You made a transfer",
                 "You made a transfer\nAmount: $500.00 CAD\nFrom: Spending (Chequing)\nTo: Savings Bucket (Chequing)\nTrack the status of this transfer.", "2026-09-30")
 assert w[0]["description"] == "TRANSFER TO SAVINGS BUCKET" and w[0]["amount"] == -500.0
+w = parse_email("Wealthsimple <notifications@o.wealthsimple.com>", "You made a transfer",     # Dec 2026: no labels
+                "Wealthsimple *** You made a transfer *** $300.00 CAD From \U0001F4B3 Spending (Chequing) To TFSA (******PK0CAD) Track the status of this transfer in the activity feed.", "2026-12-27")
+assert w and w[0]["amount"] == -300.0 and w[0]["description"] == "TRANSFER TO TFSA", w
+w = parse_email("Wealthsimple <notifications@o.wealthsimple.com>", "You made a transfer",
+                "You made a transfer\n$200.00 CAD From Savings (Chequing) To \U0001F4B3 Spending (Chequing)\nTrack the status of this transfer.", "2027-01-04")
+assert w and w[0]["amount"] == -200.0 and w[0]["description"] == "TRANSFER TO SPENDING", w
 def _sub(d, a, m, c):
     con.execute("INSERT INTO transactions(account_id, date, amount, description, merchant, category, kind, cat_source, source, status, reviewed) "
                 "VALUES ('x',?,?,?,?,?,'expense','default','email','posted',1)", (d, a, m.upper(), m, c))

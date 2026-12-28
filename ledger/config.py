@@ -201,6 +201,6 @@ def school_defaults(cfg):
     h = cfg.setdefault("house", {})
     h.setdefault("me", "Me")
     h.setdefault("roommate", "")
-    h.setdefault("sync_minutes", 10)
+    h.setdefault("sync_minutes", 5)
     return cfg
 

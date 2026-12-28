@@ -474,6 +474,27 @@ def start_background(con, cfg, sync_every, log=print):
         except Exception:
             log("sync failed:\n" + traceback.format_exc())
 
+    house_last = [0.0]
+
+    def house_tick():  # the shared sheet on its own, more often than the full sync (it's one small request)
+        if not (cfg.get("school") or {}).get("start"):
+            return
+        every = float((cfg.get("house") or {}).get("sync_minutes", 5)) * 60
+        if time.time() - house_last[0] < every:
+            return
+        house_last[0] = time.time()
+        try:
+            from .house_sync import configured, sync as house_sync
+            if configured():
+                sig = "SELECT count(*), total(amount), group_concat(ext_id || date || amount || paid_by || for_whom) FROM house_entries"
+                before = tuple(con.execute(sig).fetchone())
+                house_sync(con, cfg)
+                if tuple(con.execute(sig).fetchone()) != before:   # open pages refresh only when the tab actually changed
+                    con.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('data_version', COALESCE((SELECT value FROM meta WHERE key='data_version'),0)+1)")
+                    con.commit()
+        except Exception as e:
+            log(f"house sheet: {e}")
+
     def main_loop():
         sync_once("startup")  # in the background, so the dashboard is up straight away even on a long first backfill
         last_full = time.time()
@@ -501,6 +522,7 @@ def start_background(con, cfg, sync_every, log=print):
                         flush(con, cfg, log)
                         from .backup import nightly
                         nightly(con, cfg, log)
+                        house_tick()
                 except Exception:
                     log("tick failed:\n" + traceback.format_exc())
 

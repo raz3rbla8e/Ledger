@@ -138,10 +138,15 @@ def p_wealthsimple(sender, subject, body, d):
     # the colons are optional: since Nov 2026 the direct-deposit email reads "Amount $1,234.56 From ACME PAYROLL"
     amt = re.search(r"\bAmount:?[\s|*]*" + MONEY, body)
     src = re.search(r"\bFrom:?[\s|*]*([^|\n*]+?)\s*(?:Your deposit|\||\*|\n|$)", body)
-    if amt and re.search(r"you made a transfer|your transfer is complete", s):
+    # Dec 2026 wording has no "Amount:" / "To:" labels: "$300.00 CAD From 💳 Spending (Chequing) To TFSA (***) Track the status…"
+    moved = re.search(MONEY + r"\s*CAD\s+(?:was transferred\s+)?from\s+(.+?)\s+to\s+(.+?)(?=\s+Track the status|\s+We(?:'|\u2019)ve moved|\s*\*|\s*\||\n|$)",
+                      body, re.I) if re.search(r"you made a transfer|your transfer is complete", s) else None
+    if (amt or moved) and re.search(r"you made a transfer|your transfer is complete", s):
         # money moving between your own Wealthsimple accounts (Spending → Savings bucket, Spending → TFSA): a transfer, never spending
         to = re.search(r"\bTo:\s*(.+?)(?:\s+(?:Track the status|We've moved|We\u2019ve moved|-{5,})|\n|$)", body)
-        dest = re.sub(r"\s*\(.*?\)", "", clean_text(to.group(1)) if to else "")
+        dest_raw = clean_text(to.group(1)) if to else clean_text(moved.group(3)) if moved else ""
+        amt = amt or moved
+        dest = re.sub(r"\s*\(.*?\)", "", dest_raw)
         dest = re.sub(r"[^\w\s&-]", "", dest).strip() or "another account"
         return [dict(account=("Wealthsimple", "chequing", None, "Wealthsimple Chequing"), date=d, amount=-_amt(amt.group(1)),
                      description=f"TRANSFER TO {dest.upper()}")]

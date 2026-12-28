@@ -224,7 +224,8 @@ def desired_ledger_entries(con, cfg):
             continue
         out[f"tx:{t['id']}"] = dict(ext_id=f"tx:{t['id']}", date=t["date"], what=t["merchant"] or t["description"] or "", amount=round(-t["amount"], 2),
                                     paid_by=me, for_whom="Both", category=t["category"] or "", type="Cost", source="ledger", tx_id=t["id"])
-    for t in con.execute("SELECT * FROM transactions WHERE category='House settle-up' AND date>=?", (start,)):
+    # pay-backs: automatic from the start date; before it, only ones marked as being for the tab (shared=1)
+    for t in con.execute("SELECT * FROM transactions WHERE category='House settle-up' AND (date>=? OR shared=1)", (start,)):
         payer = them if t["amount"] > 0 else me   # money in = they paid you back; money out = you paid them
         out[f"tx:{t['id']}"] = dict(ext_id=f"tx:{t['id']}", date=t["date"], what="E-transfer", amount=round(abs(t["amount"]), 2), paid_by=payer,
                                     for_whom=me if payer == them else them, category="", type="Settle-up", source="ledger", tx_id=t["id"])

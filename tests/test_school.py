@@ -171,6 +171,12 @@ con.execute("INSERT INTO house_entries(ext_id, date, what, amount, paid_by, for_
             "VALUES ('form:old','2026-12-17','Internet',100,'Sam','Both','Internet & Phone','Cost','sheet')")
 bal0 = school.house(con, cfg)["balance"]
 check("pre-start sheet rows still count", any(e["ext_id"] == "form:old" for e in school.house(con, cfg)["entries"]))
+pay_old = tx("2026-12-22", -50, "House settle-up", "Sam", kind="transfer")
+school.refresh_local(con, cfg)
+check("pre-start pay-back stays off unless marked", school.house(con, cfg)["balance"] == bal0)
+con.execute("UPDATE transactions SET shared=1 WHERE id=?", (pay_old,)); school.refresh_local(con, cfg)
+check("marked pre-start pay-back counts", school.house(con, cfg)["balance"] == round(bal0 + 50, 2), (bal0, school.house(con, cfg)["balance"]))
+con.execute("DELETE FROM transactions WHERE id=?", (pay_old,))
 con.execute("DELETE FROM house_entries WHERE ext_id='form:old'"); con.execute("DELETE FROM transactions WHERE id IN (?,?)", (old_default, old_marked))
 school.refresh_local(con, cfg)
 cfg["house"].pop("start")

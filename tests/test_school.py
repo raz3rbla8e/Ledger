@@ -106,6 +106,7 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         POSTS.append(b)
+        SHEET[:] = [e for e in SHEET if e["ext_id"] not in set(b.get("remove") or [])]
         for e in b["entries"]:
             SHEET.append(dict(e, row=len(SHEET) + 2))
         self._out({"ok": b.get("token") == "secret-token-1234567890ab"})
@@ -140,6 +141,10 @@ R2 = house_sync.sync(con, cfg)
 check("second sync sends nothing new", R2["pushed"] == 0 and len(POSTS) == 1, R2)
 SHEET[:] = [e for e in SHEET if e["ext_id"] != "form:abc"]
 house_sync.sync(con, cfg)
+dinner = con.execute("SELECT max(id) FROM transactions WHERE merchant='Pho'").fetchone()[0]
+con.execute("UPDATE transactions SET shared=0 WHERE id=?", (dinner,))
+house_sync.sync(con, cfg)
+check("un-splitting in Ledger takes it off the shared sheet", f"tx:{dinner}" not in {e["ext_id"] for e in SHEET})
 check("a row deleted from the sheet disappears here", not con.execute("SELECT 1 FROM house_entries WHERE ext_id='form:abc'").fetchone())
 check("address must be Google's", (lambda: (os.environ.__setitem__("LEDGER_HOUSE_URL", "https://evil.example/x"), real_call)[1])() is real_call)
 try:

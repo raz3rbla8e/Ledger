@@ -15,7 +15,8 @@
  */
 const ME = 'Me';
 const ROOMMATE = 'Roommate';
-const CATEGORIES = ['Groceries', 'Hydro', 'Gas (heating)', 'Internet', 'Household supplies', 'Eating out / takeout', 'Alcohol', 'Other'];
+const PAYBACK = 'Paying back in cash (not e-transfer)';
+const CATEGORIES = ['Groceries', 'Hydro', 'Gas (heating)', 'Internet', 'Household supplies', 'Eating out / takeout', 'Alcohol', 'Other', PAYBACK];
 const CAT_MAP = { 'Hydro': 'Utilities', 'Gas (heating)': 'Utilities', 'Internet': 'Internet & Phone', 'Household supplies': 'Home Supplies',
                   'Eating out / takeout': 'Restaurants', 'Groceries': 'Groceries', 'Alcohol': 'Alcohol', 'Other': 'Misc' };
 const HEAD = ['Date', 'What', 'Amount', 'Paid by', 'For', 'Category', 'Type', 'Added by', 'ID'];
@@ -57,13 +58,13 @@ function setup() {
   if (fid) { try { form = FormApp.openById(fid); } catch (e) { form = null; } }
   if (!form) {
     form = FormApp.create('House cost');
-    form.setDescription('Anything bought for the place. It goes straight onto the shared tab.');
+    form.setDescription('Anything bought for the place. It goes straight onto the shared tab. E-transfers between you two are added automatically: only use "' + PAYBACK + '" for cash.');
     form.addTextItem().setTitle('What was it?').setRequired(true);
     form.addTextItem().setTitle('Amount').setRequired(true)
       .setValidation(FormApp.createTextValidation().requireNumberGreaterThan(0).setHelpText('Just the number, like 42.50').build());
     form.addListItem().setTitle('Category').setChoiceValues(CATEGORIES).setRequired(true);
     form.addMultipleChoiceItem().setTitle('Who paid?').setChoiceValues([ROOMMATE, ME]).setRequired(true);
-    form.addMultipleChoiceItem().setTitle('Who is it for?').setChoiceValues(['Both (split it)', ME + ' only', ROOMMATE + ' only']).setRequired(true);
+    form.addMultipleChoiceItem().setTitle('Who is it for?').setHelpText('Skip this when paying back').setChoiceValues(['Both (split it)', ME + ' only', ROOMMATE + ' only']).setRequired(false);
     form.addDateItem().setTitle('When? (leave blank for today)');
     props.setProperty('FORM', form.getId());
     ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
@@ -80,9 +81,11 @@ function onFormSubmit(e) {
   const when = r['When? (leave blank for today)'];
   const forRaw = String(r['Who is it for?'] || 'Both');
   const forWho = forRaw.indexOf('Both') === 0 ? 'Both' : forRaw;
-  const cat = CAT_MAP[r['Category']] || 'Misc';
+  const payback = r['Category'] === PAYBACK;
+  const cat = payback ? '' : (CAT_MAP[r['Category']] || 'Misc');
+  const other = r['Who paid?'] === ME ? ROOMMATE : ME;
   sheet_().appendRow([when ? new Date(when + 'T12:00:00') : new Date(), r['What was it?'], Number(String(r['Amount']).replace(/[$,]/g, '')),
-                      r['Who paid?'], forWho, cat, 'Cost', 'form', 'form:' + e.response.getId()]);
+                      r['Who paid?'], payback ? other + ' only' : forWho, cat, payback ? 'Settle-up' : 'Cost', 'form', 'form:' + e.response.getId()]);
 }
 
 function sheet_() { return SpreadsheetApp.getActive().getSheetByName('Entries'); }

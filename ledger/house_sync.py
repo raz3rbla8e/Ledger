@@ -19,6 +19,12 @@ FIELDS = ("ext_id", "date", "what", "amount", "paid_by", "for_whom", "category",
 
 
 def configured():
+    if not (os.environ.get("LEDGER_HOUSE_URL") and os.environ.get("LEDGER_HOUSE_TOKEN")):
+        try:  # connected with `python -m ledger house` while Ledger was running: pick it up without a restart
+            from . import secrets_store
+            secrets_store.load_into_env()
+        except Exception:
+            pass
     return bool(os.environ.get("LEDGER_HOUSE_URL") and os.environ.get("LEDGER_HOUSE_TOKEN"))
 
 

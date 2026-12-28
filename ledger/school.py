@@ -267,4 +267,4 @@ def house(con, cfg):
     month = date.today().isoformat()[:7]
     spent_month = round(sum(r["amount"] for r in rows if r["type"] == "Cost" and r["date"][:7] == month), 2)
     return dict(me=me, roommate=them, balance=round(bal, 2), entries=rows[:200], start=start, month_total=spent_month,
-                connected=bool(__import__("os").environ.get("LEDGER_HOUSE_URL")), last_sync=None)
+                connected=__import__("ledger.house_sync", fromlist=["x"]).configured(), last_sync=None)

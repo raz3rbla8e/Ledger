@@ -236,6 +236,8 @@ def detect_school(con, cfg, today):
     _subs_watch(con, today)
     _intake_watch(con, today)
     W = school.current_week(con, cfg, today)
+    if W and not W["current"]:
+        _month_review_due(con, cfg, today)
     if W and not W["before_term"] and W["current"]:
         s = school.settings(cfg)
         lim = float(s.get("heads_up_below", 40))
@@ -246,12 +248,69 @@ def detect_school(con, cfg, today):
             if worst:
                 msg += f"\nMost of it: {worst[0]['name'].lower()}, {money0(worst[0]['spent'])} of {money0(worst[0]['target'])}."
             _queue(con, f"headsup:{W['start']}", "🟠 Week's nearly spent" if W["left"] >= 0 else "🔴 Over for the week", msg)
+        _month_review_due(con, cfg, today)
         wk = cfg["notify"].get("weekly_report", "sun 19:00") or "sun 19:00"
         day, hm = wk.split()
         now = datetime.now()
         if now.strftime("%a").lower().startswith(day[:3].lower()) and now.strftime("%H:%M") >= hm:
             _queue(con, f"recap:{W['start']}", school_recap_title(W), school_recap(con, cfg, today))
     con.commit()
+
+
+def _month_review_due(con, cfg, today):
+    """On the 1st (from 9am), a look back at the month that just ended, if any of it was in the term."""
+    from . import school
+    if today.day != 1 or datetime.now().hour < 9:
+        return
+    prev = (today.replace(day=1) - timedelta(days=1))
+    month = prev.strftime("%Y-%m")
+    ts, te = school.term_bounds(cfg)
+    if prev < ts or prev.replace(day=1) > te:
+        return
+    _queue(con, f"monthly:{month}", f"🗓️ {prev.strftime('%B')} in review", month_review(con, cfg, month, today))
+
+
+def month_review(con, cfg, month, today):
+    from . import school
+    M = school.month_view(con, cfg, month, today)
+    y, m = map(int, month.split("-"))
+    name = date(y, m, 1).strftime("%B")
+    lines = [f"{name}: {money0(M['spent'])} of about {money0(M['budget'])}"
+             + (f" — {money0(M['budget'] - M['spent'])} under." if M["spent"] <= M["budget"] else f" — {money0(M['spent'] - M['budget'])} over.")]
+    pm = (date(y, m, 1) - timedelta(days=1))
+    ts, _ = school.term_bounds(cfg)
+    P = school.month_view(con, cfg, pm.strftime("%Y-%m"), today) if pm >= ts else None
+    pb = {b["name"]: b for b in (P["buckets"] if P else [])}
+    lines.append("")
+    for b in M["buckets"]:
+        if not (b["target"] or b["spent"]):
+            continue
+        mark = "" if not b["target"] else " ✓" if b["spent"] <= b["target"] else f" ({money0(b['spent'] - b['target'])} over)"
+        extra = f", {b['count']} meals out" if b["name"] == "Eating out" and b.get("count") else ""
+        was = f" · {pm.strftime('%b')}: {money0(pb[b['name']]['spent'])}" if b["name"] in pb else ""
+        lines.append(f"• {b['name']}: {money0(b['spent'])}" + (f" of {money0(b['target'])}" if b["target"] else "") + mark + extra + was)
+    if M["top"]:
+        lines.append("")
+        lines.append("Where it went: " + ", ".join(f"{n} {money0(v)}" + (f" ({c}×)" if c > 1 else "") for n, v, c in M["top"][:5]) + ".")
+    T = M["term"]
+    J = T.get("jar") or {}
+    lines.append("")
+    if J.get("balance", 0) > 0.5:
+        lines.append(f"Leftover jar: {money0(J['balance'])}.")
+    if T.get("plan_end_left"):
+        diff = T["projected_end_left"] - T["plan_end_left"]
+        lines.append(f"End of April, if every week from here is on budget: {money0(T['projected_end_left'])}"
+                     + (f" ({money0(diff)} ahead of plan)." if diff > 0.5 else f" ({money0(-diff)} behind plan)." if diff < -0.5 else " (right on plan)."))
+    cp = (school.settings(cfg).get("checkpoints") or {}).get(f"{month}-{(date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).day:02d}")
+    if cp:
+        lines.append(f"Plan check: Savings should be at least {money0(cp)} now — worth a glance in the app.")
+    h = school.house(con, cfg)
+    if h["roommate"]:
+        mt = round(sum(e["amount"] for e in h["entries"] if e["type"] == "Cost" and e["date"][:7] == month), 2)
+        bal = h["balance"]
+        lines.append(f"House: {money0(mt)} of shared costs in {name}. " + ("All square." if abs(bal) < 0.5 else
+                     f"{h['roommate']} owes you {money0(bal)}." if bal > 0 else f"You owe {h['roommate']} {money0(-bal)}."))
+    return "\n".join(lines)
 
 
 def school_recap_title(W):
@@ -266,10 +325,14 @@ def school_recap(con, cfg, today):
     for b in W["buckets"]:
         if b["target"] or b["spent"]:
             mark = "" if not b["target"] else " ✓" if b["spent"] <= b["target"] else f"  ({money0(b['spent'] - b['target'])} over)"
-            lines.append(f"• {b['name']}: {money0(b['spent'])}" + (f" of {money0(b['target'])}" if b["target"] else "") + mark)
+            extra = f", {b['count']} meals out" if b["name"] == "Eating out" and b.get("count") else ""
+            lines.append(f"• {b['name']}: {money0(b['spent'])}" + (f" of {money0(b['target'])}" if b["target"] else "") + mark + extra)
+    J = (W.get("term") or {}).get("jar") or {}
     nxt = W["weekly"] - max(0.0, -W["left"])
     lines.append("")
     lines.append(f"Next week: {money0(nxt)}" + (f" (this week's {money0(-W['left'])} over comes off it)." if W["left"] < 0 else "."))
+    if J.get("balance", 0) > 0.5:
+        lines.append(f"Leftover jar: {money0(J['balance'])} (this week's {money0(max(0, W['left']))} goes in once the week's done)." if W["left"] > 0 else f"Leftover jar: {money0(J['balance'])}.")
     lines.append(f"Move {money0(W['weekly'])} from Savings to Spending tomorrow, and pay off the card tonight.")
     if T.get("plan_end_left"):
         diff = T["projected_end_left"] - T["plan_end_left"]

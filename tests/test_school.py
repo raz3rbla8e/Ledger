@@ -197,3 +197,26 @@ print(body)
 check("recap mentions next week and the April number", "Next week: $200" in body and "End of April" in body)
 check("no payday/brief messages in school mode", not con.execute("SELECT 1 FROM outbox WHERE key LIKE 'pay:%' OR key LIKE 'brief:%' OR key LIKE 'big:%'").fetchone())
 print(f"\n{ok} checks passed")
+
+# leftover jar, meals out, monthly review
+cfg["notify"]["weekly_report"] = "sun 23:59"
+T = school.term(con, cfg, date(2027, 2, 1))
+J = T["jar"]
+check("jar fills from finished weeks under budget", J["earned"] == round(sum(max(0, w["allowance"] - w["spent"]) for w in T["weeks"] if w["done"]), 2) and J["used"] == 0, J)
+big = tx("2027-02-02", -120, "Games", "PlayStation")
+W0 = school.current_week(con, cfg, date(2027, 2, 3))
+con.execute("UPDATE transactions SET from_jar=1 WHERE id=?", (big,))
+W1 = school.current_week(con, cfg, date(2027, 2, 3))
+check("a jar purchase leaves the week", round(W0["spent"] - W1["spent"], 2) == 120, (W0["spent"], W1["spent"]))
+check("…comes out of the jar", W1["term"]["jar"]["used"] == 120 and W1["term"]["jar"]["balance"] == round(J["earned"] - 120, 2))
+check("…and still counts against April", round(W0["term"]["projected_end_left"] - W1["term"]["projected_end_left"], 2) == 120,
+      (W0["term"]["projected_end_left"], W1["term"]["projected_end_left"]))
+tx("2027-02-03", -18, "Restaurants", "Chipotle", shared=0); tx("2027-02-04", -22, "Restaurants", "Pho", shared=0)
+W2 = school.current_week(con, cfg, date(2027, 2, 4))
+check("meals out counted", {b["name"]: b for b in W2["buckets"]}["Eating out"]["count"] == 2)
+body = notify.month_review(con, cfg, "2027-01", date(2027, 2, 1))
+print(body)
+check("monthly review covers January", body.startswith("January:") and "Where it went" in body and "End of April" in body)
+B2 = notify.month_review(con, cfg, "2027-02", date(2027, 3, 1))
+check("February review compares with January", "Jan:" in B2, B2)
+print(f"\n{ok} checks passed")

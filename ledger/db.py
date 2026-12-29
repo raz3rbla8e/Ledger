@@ -105,6 +105,7 @@ MIGRATIONS = [
     ("accounts", "liquid", "INTEGER DEFAULT 1"),
     ("unparsed", "raw", "BLOB"),
     ("transactions", "shared", "INTEGER"),   # split with the roommate? NULL = Ledger decides from the category
+    ("transactions", "from_jar", "INTEGER"), # paid for out of the leftover jar instead of the week
 ]
 
 

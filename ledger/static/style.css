@@ -443,3 +443,8 @@ body.p-month .top-r #month{display:block}
 .btn.sync svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .btn.sync.spin svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.chip.jar.on{background:var(--pay-soft);border-color:transparent;color:var(--pay)}
+.jar-big{font-family:var(--display);font-size:34px;font-weight:700;letter-spacing:-.02em;margin:2px 0 6px}
+#w-jar p{margin:0 0 8px;font-size:13.5px}
+.cnt{color:var(--ink-2)}

@@ -98,7 +98,8 @@ def items(con, cfg, start, end):
         cost = round(-t["amount"] * (0.5 if sh else 1), 2)
         out.append(dict(id=t["id"], date=t["date"], what=t["merchant"] or t["counterparty"] or t["description"], category=t["category"],
                         bucket=bucket_of(cfg, t["category"]), amount=round(-t["amount"], 2), cost=cost, shared=sh,
-                        shared_set=t["shared"] is not None, kind=t["kind"], source="bank", account=t["account_name"]))
+                        shared_set=t["shared"] is not None, kind=t["kind"], source="bank", account=t["account_name"],
+                        from_jar=bool(t["from_jar"]) if "from_jar" in t.keys() else False))
     me, them = _names(cfg)
     for r, share in roommate_rows(con, cfg, start, end):
         out.append(dict(id=None, house_id=r["id"], date=r["date"], what=r["what"] or "House", category=r["category"],
@@ -109,11 +110,33 @@ def items(con, cfg, start, end):
 
 
 def week_spend(con, cfg, start, end):
+    """Spent, by bucket, and every item. Things paid from the leftover jar are listed but don't count toward the week."""
     it = items(con, cfg, start, end)
     by = {}
     for x in it:
+        if x.get("from_jar"):
+            continue
         by[x["bucket"]] = round(by.get(x["bucket"], 0) + x["cost"], 2)
-    return round(sum(x["cost"] for x in it), 2), by, it
+    return round(sum(x["cost"] for x in it if not x.get("from_jar")), 2), by, it
+
+
+def counts(it):
+    """How many times per bucket (purchases, not refunds); for eating out this is meals out."""
+    c = {}
+    for x in it:
+        if x["cost"] > 0 and not x.get("from_jar") and x["source"] == "bank":
+            c[x["bucket"]] = c.get(x["bucket"], 0) + 1
+    return c
+
+
+def jar(con, cfg, rows, today):
+    """The leftover jar: what finished weeks came in under budget by, minus what you've paid for out of it."""
+    start, end = term_bounds(cfg)
+    earned = round(sum(max(0.0, w["allowance"] - w["spent"]) for w in rows if w["done"]), 2)
+    used_items = [x for x in items(con, cfg, start, min(end, today)) if x.get("from_jar")]
+    used = round(sum(x["cost"] for x in used_items), 2)
+    return dict(earned=earned, used=used, balance=round(earned - used, 2), items=used_items,
+                weeks_under=sum(1 for w in rows if w["done"] and w["spent"] < w["allowance"]))
 
 
 # ───────── the term, week by week ─────────
@@ -147,8 +170,10 @@ def term(con, cfg, today=None):
     if carry and started and len(started) < len(rows):
         w = started[-1]
         vs_plan += max(0.0, (w["spent"] if w["done"] else max(w["spent"], w["allowance"])) - w["allowance"])
+    J = jar(con, cfg, rows, today)
+    vs_plan -= J["used"]   # jar purchases are real money, they just don't count against a week
     projected = round(base + vs_plan, 2)
-    return dict(weekly=weekly, targets=targets, weeks=rows, plan_end_left=base, projected_end_left=projected,
+    return dict(weekly=weekly, targets=targets, weeks=rows, plan_end_left=base, projected_end_left=projected, jar=J,
                 vs_plan=round(vs_plan, 2), start=rows[0]["start"] if rows else None, end=rows[-1]["end"] if rows else None)
 
 
@@ -167,14 +192,16 @@ def current_week(con, cfg, today=None):
     targets = T["targets"]
     names = list(targets) + sorted(k for k in by if k not in targets)
     days_left = (b - today).days + 1 if a <= today <= b else 7 if before else 0
-    buckets = [dict(name=n, target=float(targets.get(n, 0)), spent=by.get(n, 0.0), left=round(float(targets.get(n, 0)) - by.get(n, 0.0), 2)) for n in names]
+    cnt = counts(it)
+    buckets = [dict(name=n, target=float(targets.get(n, 0)), spent=by.get(n, 0.0), left=round(float(targets.get(n, 0)) - by.get(n, 0.0), 2),
+                    count=cnt.get(n, 0)) for n in names]
     left = round(cur["allowance"] - spent, 2)
     return dict(cur, weekly=T["weekly"], spent=spent, left=left, buckets=buckets, items=it, days_left=days_left, before_term=before,
                 per_day=round(max(0.0, left) / days_left, 2) if days_left else 0.0, term=dict((k, v) for k, v in T.items() if k != "weeks"),
                 weeks=W, checkpoints=settings(cfg).get("checkpoints") or {})
 
 
-def month_view(con, cfg, month):
+def month_view(con, cfg, month, today=None):
     """A calendar month of the term: each week that touches it, and spending by bucket for the days in it."""
     y, m = map(int, month.split("-"))
     first = date(y, m, 1)
@@ -183,15 +210,18 @@ def month_view(con, cfg, month):
     first, last = max(first, ts), min(last, te)   # only the part of the month that's in the term
     if first > last:
         first = last = max(first, last)
-    spent, by, it = week_spend(con, cfg, first, min(last, date.today()))
-    T = term(con, cfg)
+    spent, by, it = week_spend(con, cfg, first, min(last, today or date.today()))
+    T = term(con, cfg, today)
     wk = [w for w in T["weeks"] if _d(w["end"]) >= first and _d(w["start"]) <= last]
     targets = T["targets"]
     days = (last - first).days + 1
     names = list(targets) + sorted(k for k in by if k not in targets)
-    buckets = [dict(name=n, target=round(float(targets.get(n, 0)) * days / 7, 2), spent=by.get(n, 0.0)) for n in names]
+    cnt = counts(it)
+    buckets = [dict(name=n, target=round(float(targets.get(n, 0)) * days / 7, 2), spent=by.get(n, 0.0), count=cnt.get(n, 0)) for n in names]
     top = {}
     for x in it:
+        if x.get("from_jar"):
+            continue
         top.setdefault(x["what"] or "?", [0, 0])
         top[x["what"] or "?"][0] += x["cost"]
         top[x["what"] or "?"][1] += 1

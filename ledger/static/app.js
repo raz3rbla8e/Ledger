@@ -77,18 +77,22 @@ function tickClock() { const c = $('#clock'); if (c) c.textContent = new Date().
 function bucketRows(B, scale = 1) {
   return B.map(b => { const t = b.target * scale, pct = t ? Math.min(100, b.spent / t * 100) : 0, over = t && b.spent > t;
     return `<div class="bk ${over ? 'over' : ''}"><div class="bk-h"><span><i style="background:${bcol(b.name)}"></i>${esc(b.name)}</span>
-      <span class="bk-n"><b>${fmt(b.spent)}</b>${t ? ` of ${fmt(t)}` : ''}${over ? ` · <em>${fmt(b.spent - t)} over</em>` : t ? ` · ${fmt(t - b.spent)} left` : ''}</span></div>
+      <span class="bk-n"><b>${fmt(b.spent)}</b>${t ? ` of ${fmt(t)}` : ''}${over ? ` · <em>${fmt(b.spent - t)} over</em>` : t ? ` · ${fmt(t - b.spent)} left` : ''}${b.name === 'Eating out' && b.count ? ` · <span class="cnt">${b.count} meal${b.count > 1 ? 's' : ''} out</span>` : ''}</span></div>
       <div class="bk-bar"><i style="width:${pct}%;background:${over ? 'var(--bad)' : bcol(b.name)}"></i></div></div>`; }).join('');
 }
 function itemRows(items, opts = {}) {
   if (!items.length) return `<li class="empty">${opts.empty || 'Nothing yet this week.'}</li>`;
   return items.map(x => {
     const chip = x.source === 'house' ? `<span class="chip house" title="From the house sheet">${esc(x.paid_by)} paid · your half</span>`
-      : (x.kind === 'expense' || x.kind === 'refund') ? `<button class="chip ${x.shared ? 'on' : ''}" data-split="${x.id}" data-v="${x.shared ? 1 : 0}" title="Tap to switch">${x.shared ? 'Split ½' : 'Just me'}</button>` : '';
+      : (x.kind === 'expense' || x.kind === 'refund') ? `<span class="chips"><button class="chip ${x.shared ? 'on' : ''}" data-split="${x.id}" data-v="${x.shared ? 1 : 0}" title="Tap to switch">${x.shared ? 'Split ½' : 'Just me'}</button>${x.kind === 'expense' ? `<button class="chip jar ${x.from_jar ? 'on' : ''}" data-jar="${x.id}" data-v="${x.from_jar ? 1 : 0}" title="Pay for it from the leftover jar instead of this week">${x.from_jar ? 'From jar' : 'Jar'}</button>` : ''}</span>` : '';
     return `<li><span class="it-d">${dshort(x.date)}</span><div class="it-m"><div>${esc(x.what || '—')}</div><div class="desc"><i class="dot" style="background:${bcol(x.bucket)}"></i>${esc(x.category || '')}${x.shared && x.source !== 'house' ? ` · ${fmt2(x.amount)} total` : ''}</div></div>
-      <div class="it-r"><b class="${x.cost < 0 ? 'pos' : ''}">${x.cost < 0 ? '+' : ''}${fmt2(Math.abs(x.cost))}</b>${chip}</div></li>`; }).join('');
+      <div class="it-r"><b class="${x.cost < 0 ? 'pos' : x.from_jar ? 'muted' : ''}">${x.cost < 0 ? '+' : ''}${fmt2(Math.abs(x.cost))}</b>${chip}</div></li>`; }).join('');
 }
 function wireSplits(root, reload) {
+  root.querySelectorAll('[data-jar]').forEach(b => b.onclick = async () => {
+    const on = b.dataset.v !== '1'; b.disabled = true;
+    await api('/api/jar', { method: 'POST', body: { id: +b.dataset.jar, on } });
+    toast(on ? 'Paid from the jar — off this week' : 'Back on this week'); reload(); });
   root.querySelectorAll('[data-split]').forEach(b => b.onclick = async () => {
     const v = b.dataset.v === '1' ? 0 : 1; b.disabled = true;
     await api('/api/split', { method: 'POST', body: { id: +b.dataset.split, shared: v } });
@@ -145,6 +149,13 @@ async function loadWeek() {
   const cps = Object.entries(W.checkpoints || {}).sort(); const nxt = cps.find(([d]) => d >= td);
   $('#w-proj').innerHTML += nxt ? `<div class="callout">Savings should be at least<b>${fmt(nxt[1])}</b>on ${dshort(nxt[0])} (check your Savings)</div>` : '';
   $('#w-proj').innerHTML += `<div class="callout">Every Monday<b>Move ${fmt(W.weekly)}</b>Savings → Spending. Pay the card off on Sunday.</div>`;
+  const J = T.jar || { balance: 0, earned: 0, used: 0, items: [], weeks_under: 0 };
+  $('#w-jar').innerHTML = `<div class="jar-big ${J.balance < 0 ? 'neg' : ''}">${J.balance < 0 ? '−' : ''}${fmt(Math.abs(J.balance))}</div>
+    ${J.balance < 0 ? `<p class="muted">You've taken more out of the jar than it had, so the extra came out of your end-of-April money.</p>` : ''}
+    <p class="muted">${J.weeks_under ? `From ${J.weeks_under} week${J.weeks_under > 1 ? 's' : ''} under budget` : 'Weeks you finish under budget fill this up.'}${J.used ? ` · ${fmt(J.used)} spent from it` : ''}.
+    For a bigger buy, tap <b>Jar</b> on it and it comes out of here instead of the week.</p>`
+    + (J.items.length ? `<ul class="items">${itemRows(J.items.slice(0, 5))}</ul>` : '');
+  wireSplits($('#w-jar'), loadWeek);
   $('#w-house').innerHTML = houseLine(D.house) ? `<p class="hl">${houseLine(D.house)}</p><a class="link" data-go="house">Open the house tab</a>` : `<p class="muted">Not set up yet.</p><a class="link" data-go="house">Set it up</a>`;
   $('#w-msgs').innerHTML = (D.messages || []).map(m => `<li class="msg"><div>${esc(m.title)}</div><div class="desc">${esc(m.body).replace(/\n/g, '<br>')}</div><div class="desc">${ago(m.created)}</div></li>`).join('') || '<li class="empty">No messages yet. The recap comes Sunday evening.</li>';
 }

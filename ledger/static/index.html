@@ -37,65 +37,58 @@
     <!-- WEEK -->
     <section id="p-week" class="page">
       <div id="w-off" class="card hidden"><h3>School mode isn't switched on</h3><div class="sub">Add a <code>[school]</code> section with a start date to config.toml.</div></div>
-      <div id="w-on">
-      <div class="now-top">
-        <span class="clock" id="clock"></span>
-        <p class="headline" id="headline"><span id="hl-text">Loading…</span></p>
-      </div>
-      <div class="hero" id="hero">
-        <div class="aura" aria-hidden="true"></div>
-        <div class="hero-row">
-          <div class="hero-main">
-            <div class="eyebrow" id="h-eyebrow">Left this week</div>
-            <div class="big" id="h-left">—</div>
-            <div class="hero-sub" id="h-sub"></div>
+      <div id="w-on" class="wk">
+        <div class="wk-title">
+          <h1 id="hl-text">Loading…</h1>
+          <span class="muted" id="wk-meta"></span>
+        </div>
+
+        <div class="wk-row wk-top">
+          <section class="wk-card wk-hero" id="hero">
+            <div class="wk-eyebrow" id="h-eyebrow">Left this week</div>
+            <div class="wk-big-row">
+              <div class="wk-big" id="h-left">—</div>
+              <div class="wk-sub" id="h-sub"></div>
+            </div>
+            <div class="wk-bar" id="h-split"></div>
+            <div class="wk-pace"><span id="h-pace"></span></div>
+            <div class="wk-legend" id="h-legend"></div>
+          </section>
+          <section class="wk-card wk-days-card">
+            <div class="wk-eyebrow wk-split"><span>Day by day</span><span class="wk-note" id="days-l"></span></div>
+            <div class="wk-days" id="h-days"></div>
+            <p class="wk-note" id="days-r"></p>
+          </section>
+        </div>
+
+        <div class="wk-tiles" id="w-buckets"></div>
+
+        <section class="wk-card wk-term">
+          <div class="wk-term-head">
+            <div>
+              <div class="wk-eyebrow" id="sv-eyebrow">The term · savings</div>
+              <div class="wk-sv" id="sv-now">—</div>
+            </div>
+            <div class="wk-keys"><span><i class="k-you"></i>You</span><span><i class="k-plan"></i>Plan</span><span><i class="k-proj"></i>If every week is on budget</span></div>
           </div>
-          <div class="payday">
-            <span class="pd-k" id="wk-n">Week</span>
-            <span class="pd-d" id="wk-range">—</span>
-            <span class="pd-c"><i class="tick"></i><span id="wk-reset"></span></span>
-          </div>
+          <div id="sv-chart"></div>
+        </section>
+
+        <div class="wk-row wk-three">
+          <section class="wk-card wk-mini" id="w-jar"></section>
+          <section class="wk-card wk-mini" id="w-house"></section>
+          <section class="wk-card wk-mini" id="w-streak"></section>
         </div>
-        <div class="split-wrap">
-          <div class="split" id="h-split"></div>
-          <div class="split-legend" id="h-legend"></div>
-        </div>
-        <div class="days-wrap">
-          <div class="days" id="h-days"></div>
-          <div class="days-foot"><span id="days-l"></span><span id="days-r"></span></div>
-        </div>
-      </div>
-      <div class="cols">
-        <div class="col">
-          <section class="panel">
-            <div class="panel-h"><h2>Targets this week</h2><span class="panel-r">your share of everything</span></div>
-            <div class="bks" id="w-buckets"></div>
-          </section>
-          <section class="panel">
-            <div class="panel-h"><h2><span class="live-dot" id="pulse2"></span>This week's purchases</h2><span class="panel-r">tap Split / Just me to switch</span></div>
-            <ul class="items" id="w-items"></ul>
-          </section>
-        </div>
-        <div class="col">
-          <section class="panel">
-            <div class="panel-h"><h2>The term</h2><span class="panel-r">each bar is a week</span></div>
-            <div class="term" id="w-term"></div>
-            <div class="callouts" id="w-proj"></div>
-          </section>
-          <section class="panel">
-            <div class="panel-h"><h2>Leftover jar</h2><span class="panel-r">what you didn't spend</span></div>
-            <div id="w-jar"></div>
-          </section>
-          <section class="panel">
-            <div class="panel-h"><h2>House</h2></div>
-            <div id="w-house"></div>
-          </section>
-          <section class="panel">
-            <div class="panel-h"><h2>Messages</h2></div>
-            <ul class="msgs" id="w-msgs"></ul>
-          </section>
-        </div>
-      </div>
+
+        <section class="wk-card">
+          <div class="wk-list-head"><h2>This week's purchases</h2><span class="wk-note">tap to switch Split / Just me / Jar</span></div>
+          <ul class="items" id="w-items"></ul>
+        </section>
+
+        <section class="wk-card">
+          <div class="wk-list-head"><h2>Messages</h2></div>
+          <ul class="msgs" id="w-msgs"></ul>
+        </section>
       </div>
     </section>
 

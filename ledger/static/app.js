@@ -111,53 +111,98 @@ function houseLine(H) {
 }
 
 let WEEK = null;
+const DAYNAME = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long' });
+function tiles(B) {
+  return B.map(b => {
+    const t = b.target, pct = t ? Math.min(100, b.spent / t * 100) : 0, over = t && b.spent > t, warn = t && !over && b.spent >= t * .85;
+    const foot = !t ? '' : over ? `${fmt(b.spent - t)} over` : `${fmt(t - b.spent)} left` + (warn && b.name === 'Eating out' ? ' · one more meal tips it over' : '');
+    const pill = b.name === 'Eating out' && b.count ? `<span class="t-pill">${b.count} meal${b.count > 1 ? 's' : ''} out</span>` : '';
+    return `<div class="wk-tile ${over ? 'over' : warn ? 'warn' : ''}"><div class="t-h"><span>${esc(b.name)}</span>${pill}</div>
+      <div class="t-v">${fmt(b.spent)} <small>/ ${fmt(t)}</small></div>
+      <div class="t-bar"><i style="width:${pct}%;background:${over ? 'var(--bad)' : bcol(b.name)}"></i></div>
+      <div class="t-f">${foot}</div></div>`; }).join('');
+}
+function savingsChart(S) {
+  // x: term start → plan end; y: 0 → a bit above the highest point. All drawn in a 1120×300 box.
+  const X0 = 46, X1 = 1100, Y0 = 268, Y1 = 22;
+  const t0 = new Date(S.start + 'T12:00'), t1 = new Date((S.end_date || S.term_end) + 'T12:00');
+  const span = Math.max(1, (t1 - t0) / 864e5);
+  const vals = S.series.map(p => p[1]).concat(S.plan.map(p => p[1]), [S.projected_end || 0]);
+  const step = Math.max(500, Math.ceil(Math.max(...vals, 1000) * 1.08 / 4 / 500) * 500), top = step * 4;
+  const md = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+  const x = d => X0 + Math.max(0, Math.min(1, ((new Date(d + 'T12:00') - t0) / 864e5) / span)) * (X1 - X0);
+  const y = v => Y0 - (v / top) * (Y0 - Y1);
+  const grid = [1, 2, 3, 4].map(i => { const v = top * i / 4; return `<line x1="${X0}" y1="${y(v)}" x2="${X1}" y2="${y(v)}" stroke="var(--line)"/><text x="0" y="${y(v) + 4}" fill="var(--ink-3)" font-size="12">$${v % 1000 ? (v / 1000).toFixed(1) : v / 1000}k</text>`; }).join('');
+  const months = []; for (let d = new Date(t0.getFullYear(), t0.getMonth(), 1); d <= t1; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const iso = d.toISOString().slice(0, 10); if (d >= t0 || months.length === 0) months.push(`<text x="${x(d < t0 ? S.start : iso)}" y="292" fill="var(--ink-3)" font-size="12">${d.toLocaleDateString('en-CA', { month: 'short' })}</text>`); }
+  const plan = S.plan.length ? `<polyline points="${S.plan.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}" fill="none" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="7 6"/>` : '';
+  const flags = S.plan.slice(1, -1).concat(S.plan.length > 1 ? [] : []).map(p => `<line x1="${x(p[0])}" y1="${y(p[1])}" x2="${x(p[0])}" y2="${y(p[1]) - 30}" stroke="var(--bills)" stroke-width="2"/><path d="M${x(p[0])} ${y(p[1]) - 30}h20l-5 6 5 6h-20Z" fill="var(--bills)"/><circle cx="${x(p[0])}" cy="${y(p[1])}" r="3.5" fill="var(--bills)"/><text x="${x(p[0]) + 25}" y="${y(p[1]) - 20}" fill="var(--bills)" font-size="12">${md(p[0])} · ${fmt(p[1])}</text>`).join('');
+  const you = S.series.length > 1 ? `<polyline points="${S.series.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}" fill="none" stroke="var(--free)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  const last = S.series[S.series.length - 1];
+  let proj = '';
+  if (last && S.gap != null) {
+    const rest = S.plan.filter(p => p[0] > last[0]).map(p => [p[0], p[1] + S.gap]);
+    proj = `<polyline points="${[last].concat(rest).map(p => `${x(p[0])},${y(p[1])}`).join(' ')}" fill="none" stroke="var(--free)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" opacity=".85"/>`;
+  }
+  const dot = last ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="16" fill="var(--free)" opacity=".18"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="7" fill="var(--free)"/>` : '';
+  const end = S.end_plan != null ? `<line x1="${X1}" y1="${Y1 - 6}" x2="${X1}" y2="${Y0 + 4}" stroke="var(--ink)" stroke-width="2"/><text x="${X1 - 8}" y="${y(S.end_plan) - 30}" text-anchor="end" fill="var(--ink)" font-size="13" font-weight="700">${md(S.end_date)}</text><text x="${X1 - 8}" y="${y(S.end_plan) - 13}" text-anchor="end" fill="var(--free)" font-size="13">${S.projected_end != null ? fmt(S.projected_end) + ' vs ' : ''}${fmt(S.end_plan)}</text>` : '';
+  return `<svg viewBox="0 0 1120 300" role="img" aria-label="Savings over the term compared with the plan" font-family="inherit">${grid}${months.join('')}${plan}${flags}${proj}${you}${dot}${end}</svg>`;
+}
+
 async function loadWeek() {
   const D = await api('/api/week');
   VERSION = D.version; setSync(D.last_sync); badges(D.review);
   if (!D.active) { $('#w-off').classList.remove('hidden'); $('#w-on').classList.add('hidden'); return; }
   const W = D.week, T = W.term; WEEK = W;
-  tickClock();
-  const over = W.left < 0;
-  $('#hero').classList.toggle('over', over);
-  $('#h-eyebrow').textContent = W.before_term ? `Starts Monday ${dshort(W.start)}` : over ? 'Over this week' : 'Left this week';
+  const over = W.left < 0, td = isoToday();
+  const evenSoFar = W.allowance / 7 * Math.min(7, Math.max(0, 7 - W.days_left + 1));
+  const pace = Math.round(evenSoFar - W.spent);
+  $('#hl-text').textContent = W.before_term ? `School term starts Monday ${dshort(W.start)}` : over ? `${DAYNAME(td)} · ${fmt(-W.left)} over this week` : `${DAYNAME(td)} · ${pace >= 0 ? `on track, ${fmt(pace)} under pace` : `${fmt(-pace)} over pace, go easy`}`;
+  $('#wk-meta').textContent = `Week ${W.n} of ${W.weeks.length} · ${range(W.start, W.end)}`;
+  $('#h-eyebrow').textContent = W.before_term ? `${fmt(W.weekly)} a week from ${dshort(W.start)}` : over ? 'Over this week' : 'Left this week';
   countTo('#h-left', W.left, bigMoney, true); $('#h-left').classList.toggle('neg', over);
-  $('#h-sub').innerHTML = W.before_term ? `${fmt(W.allowance)} a week from ${dshort(W.start)}. Move it from Savings to Spending each Monday.`
-    : over ? `You've spent <b>${fmt(W.spent)}</b> of <b>${fmt(W.allowance)}</b>. Next week starts at <b>${fmt(W.weekly + W.left)}</b> instead of ${fmt(W.weekly)}.`
-    : `<b>${fmt(W.spent)}</b> spent of <b>${fmt(W.allowance)}</b>${W.carried_in ? ` (last week's ${fmt(W.carried_in)} over came off)` : ''}. About <b>${fmt(W.per_day)}</b> a day until Sunday.`;
-  $('#hl-text').innerHTML = W.before_term ? `School term plan: <b>${fmt(W.weekly)}</b> a week, ${W.weeks.length} weeks.` : over ? `Keep the rest of the week light.` : W.left <= 40 ? `Nearly spent — ${fmt(W.left)} to Sunday.` : `On track this week.`;
-  $('#wk-n').textContent = `Week ${W.n} of ${W.weeks.length}`;
-  $('#wk-range').textContent = range(W.start, W.end);
-  $('#wk-reset').textContent = W.before_term ? '' : W.days_left <= 1 ? 'Resets tomorrow' : `${W.days_left} days left`;
-  // the bar: each bucket's spend, then what's left
+  $('#h-sub').innerHTML = W.before_term ? `Move ${fmt(W.weekly)} from Savings to Spending each Monday.`
+    : over ? `${fmt(W.spent)} spent of ${fmt(W.allowance)}.<br>Next week starts at <b>${fmt(W.weekly + W.left)}</b>.`
+    : `of <b>${fmt(W.allowance)}</b> · <b>${fmt(W.spent)}</b> spent${W.carried_in ? ` (${fmt(W.carried_in)} came off from last week)` : ''}<br>About <b>${fmt(W.per_day)} a day</b> until Sunday`;
   const tot = Math.max(W.allowance, W.spent, 1);
-  $('#h-split').innerHTML = W.buckets.filter(b => b.spent > 0).map(b => `<i style="flex-grow:${b.spent / tot};background:${bcol(b.name)}" title="${esc(b.name)} ${fmt(b.spent)}"></i>`).join('')
-    + (W.left > 0 ? `<i class="left" style="flex-grow:${W.left / tot}"></i>` : '');
-  $('#h-legend').innerHTML = W.buckets.filter(b => b.spent > 0).map(b => `<span><i style="background:${bcol(b.name)}"></i>${esc(b.name)} <b>${fmt(b.spent)}</b></span>`).join('') + (W.left > 0 ? `<span><i style="background:var(--free)"></i>Left <b>${fmt(W.left)}</b></span>` : '');
-  // days of the week
+  $('#h-split').innerHTML = W.buckets.filter(b => b.spent > 0).map(b => `<i style="width:${b.spent / tot * 100}%;background:${bcol(b.name)}" title="${esc(b.name)} ${fmt(b.spent)}"></i>`).join('');
+  const pacePct = Math.min(100, evenSoFar / tot * 100);
+  $('#h-pace').style.left = pacePct + '%';
+  $('#h-pace').textContent = W.before_term ? '' : `▲ even pace by ${DAYNAME(td)}`;
+  $('#h-legend').innerHTML = W.buckets.filter(b => b.spent > 0).map(b => `<span><i style="background:${bcol(b.name)}"></i>${esc(b.name)} ${fmt(b.spent)}</span>`).join('') || '<span>Nothing spent yet.</span>';
+  // day by day
   const days = [...Array(7)].map((_, i) => { const d = new Date(W.start + 'T12:00'); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10); });
-  const per = Object.fromEntries(days.map(d => [d, 0])); W.items.forEach(x => { if (x.date in per) per[x.date] += x.cost; });
-  const mx = Math.max(W.allowance / 7 * 1.6, ...Object.values(per), 1), td = isoToday();
-  $('#h-days').innerHTML = days.map(d => `<div class="day ${d === td ? 'today' : d > td ? 'future' : ''}" title="${dshort(d)}: ${fmt2(per[d])}"><div class="col"><div class="ghost" style="height:${W.allowance / 7 / mx * 100}%"></div><div class="bar ${per[d] <= W.allowance / 7 ? 'ok' : ''}" style="height:${Math.max(per[d] ? 4 : 0, per[d] / mx * 100)}%"></div></div><span class="lbl">${new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'short' })}</span></div>`).join('');
-  $('#days-l').innerHTML = `Even pace: <b>${fmt(W.allowance / 7)}</b>/day`;
-  $('#days-r').innerHTML = W.items.length ? `${W.items.length} purchase${W.items.length > 1 ? 's' : ''}` : '';
-  $('#w-buckets').innerHTML = bucketRows(W.buckets);
-  $('#w-items').innerHTML = itemRows(W.items); wireSplits($('#w-items'), loadWeek);
-  // term
-  $('#w-term').innerHTML = termStrip(W.weeks);
-  const diff = T.projected_end_left - T.plan_end_left;
-  $('#w-proj').innerHTML = T.plan_end_left ? `<div class="callout">End of April, if every week from here is on budget<b>${fmt(T.projected_end_left)}</b>${Math.abs(diff) < 1 ? 'Right on plan' : diff > 0 ? `${fmt(diff)} ahead of plan` : `${fmt(-diff)} behind plan`}</div>` : '';
-  const cps = Object.entries(W.checkpoints || {}).sort(); const nxt = cps.find(([d]) => d >= td);
-  $('#w-proj').innerHTML += nxt ? `<div class="callout">Savings should be at least<b>${fmt(nxt[1])}</b>on ${dshort(nxt[0])} (check your Savings)</div>` : '';
-  $('#w-proj').innerHTML += `<div class="callout">Every Monday<b>Move ${fmt(W.weekly)}</b>Savings → Spending. Pay the card off on Sunday.</div>`;
-  const J = T.jar || { balance: 0, earned: 0, used: 0, items: [], weeks_under: 0 };
-  $('#w-jar').innerHTML = `<div class="jar-big ${J.balance < 0 ? 'neg' : ''}">${J.balance < 0 ? '−' : ''}${fmt(Math.abs(J.balance))}</div>
-    ${J.balance < 0 ? `<p class="muted">You've taken more out of the jar than it had, so the extra came out of your end-of-April money.</p>` : ''}
-    <p class="muted">${J.weeks_under ? `From ${J.weeks_under} week${J.weeks_under > 1 ? 's' : ''} under budget` : 'Weeks you finish under budget fill this up.'}${J.used ? ` · ${fmt(J.used)} spent from it` : ''}.
-    For a bigger buy, tap <b>Jar</b> on it and it comes out of here instead of the week.</p>`
-    + (J.items.length ? `<ul class="items">${itemRows(J.items.slice(0, 5))}</ul>` : '');
+  const per = Object.fromEntries(days.map(d => [d, 0])); W.items.forEach(x => { if (x.date in per && !x.from_jar) per[x.date] += x.cost; });
+  const even = W.allowance / 7, mx = Math.max(even * 1.7, ...Object.values(per), 1);
+  $('#h-days').innerHTML = `<div class="pace" style="bottom:calc(${even / mx} * (100% - 42px) + 22px)"></div>` + days.map(d => {
+    const fut = d > td, v = per[d];
+    return `<div class="wk-day ${d === td ? 'today' : fut ? 'future' : v > even ? 'over' : ''}" title="${dshort(d)}: ${fmt2(v)}"><span>${fut ? '–' : fmt(v)}</span><b style="height:calc(${fut ? even / mx : Math.max(v ? .03 : 0, v / mx)} * (100% - 42px))"></b><span>${new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'short' })}</span></div>`; }).join('');
+  $('#days-l').textContent = `even pace ${fmt(even)}/day`;
+  const big = Object.entries(per).filter(([d]) => d <= td).sort((a, b) => b[1] - a[1])[0];
+  const bigItems = big && big[1] > even ? W.items.filter(x => x.date === big[0] && !x.from_jar).sort((a, b) => b.cost - a.cost).slice(0, 2).map(x => x.what) : [];
+  $('#days-r').textContent = bigItems.length ? `${DAYNAME(big[0])} was the big day: ${bigItems.join(' + ')}.` : W.items.length ? `${W.items.length} purchase${W.items.length > 1 ? 's' : ''} so far.` : 'Nothing yet this week.';
+  $('#w-buckets').innerHTML = tiles(W.buckets);
+  // savings chart
+  const S = W.savings;
+  if (S) {
+    $('#sv-eyebrow').textContent = `The term · savings, ${dshort(S.start)} → ${dshort(S.end_date)}`;
+    $('#sv-now').innerHTML = `${fmt(S.current)}` + (S.gap != null ? ` <em style="color:${S.gap >= 0 ? 'var(--free)' : 'var(--bad)'}">${fmt(Math.abs(S.gap))} ${S.gap >= 0 ? 'above' : 'below'} the plan line</em>` : W.before_term ? ' <em class="muted">the plan line starts with the term</em>' : '');
+    $('#sv-chart').innerHTML = savingsChart(S);
+  } else {
+    $('#sv-now').textContent = 'Add your Savings balance once in config.toml to see the chart.';
+    $('#sv-chart').innerHTML = '';
+  }
+  // jar, house, streak
+  const J = T.jar || { balance: 0, used: 0, items: [], weeks_under: 0 };
+  $('#w-jar').innerHTML = `<div class="wk-eyebrow">Leftover jar</div><div class="m-row"><svg width="46" height="60" viewBox="0 0 74 96" aria-hidden="true"><rect x="16" y="2" width="42" height="10" rx="4" fill="var(--line-2)"/><path d="M10 18h54v66a10 10 0 0 1-10 10H20A10 10 0 0 1 10 84Z" fill="none" stroke="var(--line-2)" stroke-width="4"/><rect x="13" y="${92 - Math.min(70, Math.max(0, J.balance) / 2)}" width="48" height="${Math.min(70, Math.max(0, J.balance) / 2)}" rx="6" fill="var(--free)" opacity=".85"/></svg><div class="m-v ${J.balance < 0 ? 'neg' : ''}">${J.balance < 0 ? '−' : ''}${fmt(Math.abs(J.balance))}</div></div>
+    <p>${J.balance < 0 ? 'More came out of the jar than went in; the extra came from your April money.' : J.weeks_under ? `From ${J.weeks_under} week${J.weeks_under > 1 ? 's' : ''} under budget${J.used ? `, ${fmt(J.used)} used` : ''}. Tap <b>Jar</b> on a big buy to pay from here.` : 'Weeks you finish under budget fill this. Tap Jar on a big buy to pay from it.'}</p>`;
+  const H = D.house;
+  $('#w-house').innerHTML = `<div class="wk-eyebrow wk-split"><span>House tab</span><a class="link wk-note" data-go="house">Open</a></div>` + (H && H.roommate ? (Math.abs(H.balance) < .5 ? `<div class="m-v">All square</div><p>Nothing owed either way.</p>` : `<p style="font-size:15px">${H.balance > 0 ? `${esc(H.roommate)} owes you` : `You owe ${esc(H.roommate)}`}</p><div class="m-v">${fmt2(Math.abs(H.balance))}</div>`) : `<p>Not set up yet.</p>`);
+  const st = W.streak || 0;
+  $('#w-streak').innerHTML = `<div class="wk-eyebrow">Streak</div><div class="m-v">${st} week${st === 1 ? '' : 's'}</div><div class="wk-dots">${[0, 1, 2].map(i => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div><p>${W.before_term ? 'Weeks on budget in a row show up here.' : st ? `On budget in a row. Finish this week under ${fmt(W.allowance)} for ${st + 1}.` : `Finish this week under ${fmt(W.allowance)} to start one.`}</p>`;
   wireSplits($('#w-jar'), loadWeek);
-  $('#w-house').innerHTML = houseLine(D.house) ? `<p class="hl">${houseLine(D.house)}</p><a class="link" data-go="house">Open the house tab</a>` : `<p class="muted">Not set up yet.</p><a class="link" data-go="house">Set it up</a>`;
+  $('#w-items').innerHTML = itemRows(W.items); wireSplits($('#w-items'), loadWeek);
   $('#w-msgs').innerHTML = (D.messages || []).map(m => `<li class="msg"><div>${esc(m.title)}</div><div class="desc">${esc(m.body).replace(/\n/g, '<br>')}</div><div class="desc">${ago(m.created)}</div></li>`).join('') || '<li class="empty">No messages yet. The recap comes Sunday evening.</li>';
+  document.querySelectorAll('#w-house [data-go]').forEach(a => a.onclick = () => go(a.dataset.go));
 }
 setInterval(tickClock, 30000);
 

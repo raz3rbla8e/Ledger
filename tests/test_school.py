@@ -220,3 +220,20 @@ check("monthly review covers January", body.startswith("January:") and "Where it
 B2 = notify.month_review(con, cfg, "2027-02", date(2027, 3, 1))
 check("February review compares with January", "Jan:" in B2, B2)
 print(f"\n{ok} checks passed")
+
+# savings from one known balance plus everything after it
+cfg["school"]["savings_anchor"] = {"date": "2027-01-01", "amount": 5000}
+cfg["school"]["checkpoints"] = {"2027-01-31": 4000, "2027-04-30": 1810}
+cfg["school"]["plan_start"] = {"date": "2027-01-04", "amount": 5000}
+con.execute("DELETE FROM transactions WHERE date>='2027-01-01'")
+tx("2027-01-05", -100, "Groceries", "No Frills")                    # spending: counts
+tx("2027-01-06", 3322, "Government & Benefits", "OSAP", kind="income")  # money in: counts
+tx("2027-01-07", -500, "Internal Transfer", "To savings", kind="transfer")  # between your accounts: doesn't
+tx("2027-01-08", -300, "Investing", "TFSA", kind="transfer")          # out to investing: counts
+tx("2027-01-09", 40, "House settle-up", "Sam", kind="transfer")       # roommate paid back: counts
+S = school.savings(con, cfg, date(2027, 1, 10))
+check("savings = balance + money in and out, ignoring moves between your accounts", S["current"] == 5000 - 100 + 3322 - 300 + 40, S["current"])
+check("savings line by day from the term's start", S["series"][0][0] == "2027-01-03" and S["series"][-1] == ["2027-01-10", 7962.0], S["series"][-3:])
+plan10 = round(5000 + (4000 - 5000) * 6 / 27, 2)
+check("compared with the plan line", S["plan_now"] == plan10 and S["gap"] == round(7962 - plan10, 2) and S["projected_end"] == round(1810 + 7962 - plan10, 2), S)
+print(f"\n{ok} checks passed")

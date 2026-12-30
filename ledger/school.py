@@ -177,6 +177,69 @@ def term(con, cfg, today=None):
                 vs_plan=round(vs_plan, 2), start=rows[0]["start"] if rows else None, end=rows[-1]["end"] if rows else None)
 
 
+# ───────── Savings: one known balance, then every dollar in and out after it ─────────
+
+POOL_TRANSFERS = ("Investing", "House settle-up")   # transfers that really leave or join your money; the rest move between your own accounts
+
+
+def savings(con, cfg, today=None):
+    """Your money over the term, from one balance you gave Ledger plus everything after it.
+
+    Purchases count the day you make them (card included, so paying the card off later changes nothing), money moved
+    between your own accounts doesn't count, and money sent to investing or to/from your roommate does."""
+    today = _d(today or date.today())
+    s = settings(cfg)
+    a = s.get("savings_anchor") or {}
+    if not a.get("date") or a.get("amount") is None:
+        return None
+    ad, amt = _d(a["date"]), float(a["amount"])
+    cats = list(s.get("pool_transfers") or POOL_TRANSFERS)
+    q = ",".join("?" * len(cats))
+    flows = {r[0]: r[1] for r in con.execute(
+        f"""SELECT date, round(sum(amount), 2) FROM transactions WHERE date>? AND date<=? AND (kind!='transfer' OR category IN ({q}))
+            GROUP BY date""", (str(ad), str(today), *cats))}
+    ts, te = term_bounds(cfg)
+    series, bal, d = [], amt, ad
+    while d <= min(today, te):
+        bal += flows.get(str(d), 0.0) if d > ad else 0.0
+        if d >= ts - timedelta(days=1):
+            series.append([str(d), round(bal, 2)])
+        d += timedelta(days=1)
+    current = round(amt + sum(flows.values()), 2)
+    # the plan line: an optional starting point, then the checkpoints
+    pts = sorted((str(k), float(v)) for k, v in (s.get("checkpoints") or {}).items())
+    ps = s.get("plan_start") or {}
+    if ps.get("date") and ps.get("amount") is not None:
+        pts = sorted([(str(ps["date"]), float(ps["amount"]))] + pts)
+    plan_now = _interp(pts, today)
+    gap = round(current - plan_now, 2) if plan_now is not None else None
+    end_plan = pts[-1][1] if pts else None
+    return dict(current=current, anchor=dict(date=str(ad), amount=amt), series=series, plan=pts, plan_now=plan_now,
+                gap=gap, projected_end=round(end_plan + gap, 2) if gap is not None and end_plan is not None else None,
+                end_plan=end_plan, end_date=pts[-1][0] if pts else str(te), start=str(ts), term_end=str(te))
+
+
+def _interp(pts, d):
+    d = str(d)
+    if not pts or d < pts[0][0]:
+        return None
+    for (d0, v0), (d1, v1) in zip(pts, pts[1:]):
+        if d0 <= d <= d1:
+            a, b, x = _d(d0), _d(d1), _d(d)
+            return round(v0 + (v1 - v0) * ((x - a).days / max(1, (b - a).days)), 2)
+    return pts[-1][1]
+
+
+def streak(rows):
+    n = 0
+    for w in reversed([w for w in rows if w["done"]]):
+        if w["spent"] <= w["allowance"]:
+            n += 1
+        else:
+            break
+    return n
+
+
 def current_week(con, cfg, today=None):
     today = _d(today or date.today())
     T = term(con, cfg, today)
@@ -196,7 +259,7 @@ def current_week(con, cfg, today=None):
     buckets = [dict(name=n, target=float(targets.get(n, 0)), spent=by.get(n, 0.0), left=round(float(targets.get(n, 0)) - by.get(n, 0.0), 2),
                     count=cnt.get(n, 0)) for n in names]
     left = round(cur["allowance"] - spent, 2)
-    return dict(cur, weekly=T["weekly"], spent=spent, left=left, buckets=buckets, items=it, days_left=days_left, before_term=before,
+    return dict(cur, weekly=T["weekly"], savings=savings(con, cfg, today), streak=streak(W), spent=spent, left=left, buckets=buckets, items=it, days_left=days_left, before_term=before,
                 per_day=round(max(0.0, left) / days_left, 2) if days_left else 0.0, term=dict((k, v) for k, v in T.items() if k != "weeks"),
                 weeks=W, checkpoints=settings(cfg).get("checkpoints") or {})
 

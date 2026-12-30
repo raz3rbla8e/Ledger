@@ -448,3 +448,67 @@ body.p-month .top-r #month{display:block}
 .jar-big{font-family:var(--display);font-size:34px;font-weight:700;letter-spacing:-.02em;margin:2px 0 6px}
 #w-jar p{margin:0 0 8px;font-size:13.5px}
 .cnt{color:var(--ink-2)}
+
+/* ───────── week page, school term layout ───────── */
+.wk{display:flex;flex-direction:column;gap:18px}
+.wk-title{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+.wk-title h1{margin:0;font-family:var(--display);font-size:clamp(22px,3vw,30px);font-weight:650;letter-spacing:-.01em}
+.wk-row{display:grid;gap:18px}
+.wk-top{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.wk-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:860px){.wk-top,.wk-three{grid-template-columns:minmax(0,1fr)}}
+.wk-card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px 26px;min-width:0}
+.wk-eyebrow{font-size:12px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.wk-split{display:flex;justify-content:space-between;gap:10px}
+.wk-note{font-size:13px;color:var(--ink-3);letter-spacing:0;text-transform:none;font-weight:500;margin:0}
+.wk-big-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 18px;margin:14px 0 18px}
+.wk-big{font-family:var(--display);font-size:clamp(64px,9vw,96px);line-height:.9;font-weight:700;letter-spacing:-.04em;color:var(--free);font-variant-numeric:tabular-nums}
+.wk-big .c{font-size:.55em;vertical-align:.55em;margin-right:2px}
+.wk-big.neg{color:var(--bad)}
+.wk-sub{color:var(--ink-2);line-height:1.5;padding-bottom:6px}
+.wk-sub b{color:var(--ink)}
+.wk-bar{display:flex;height:14px;border-radius:999px;background:var(--card-2);overflow:hidden}
+.wk-bar i{display:block;height:100%}
+.wk-pace{position:relative;height:24px;font-size:11px;color:var(--ink-3)}
+.wk-pace span{position:absolute;top:5px;transform:translateX(-50%);white-space:nowrap}
+.wk-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink-2)}
+.wk-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end;height:170px;margin:16px 0 12px;position:relative}
+.wk-days .pace{position:absolute;left:0;right:0;border-top:1px dashed var(--line-2)}
+.wk-day{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}
+.wk-day b{display:block;width:100%;border-radius:8px;background:var(--free);min-height:0}
+.wk-day.over b{background:var(--spent)}
+.wk-day.today b{background:var(--ink)}
+.wk-day.future b{background:transparent;border:1px dashed var(--line-2)}
+.wk-day span{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.wk-day.today span{color:var(--ink);font-weight:700}
+.wk-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media (max-width:860px){.wk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wk-tile{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.wk-tile.warn{border-color:var(--spent)}
+.wk-tile.over{border-color:var(--bad)}
+.wk-tile .t-h{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink-2);font-size:14px}
+.wk-tile .t-pill{font-size:11.5px;font-weight:650;border-radius:999px;padding:2px 8px;background:var(--spent);color:var(--card);white-space:nowrap}
+.wk-tile .t-v{font-family:var(--display);font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
+.wk-tile .t-v small{font-size:15px;color:var(--ink-3);font-weight:500}
+.wk-tile .t-bar{height:6px;border-radius:999px;background:var(--card-2)}
+.wk-tile .t-bar i{display:block;height:100%;border-radius:999px}
+.wk-tile .t-f{font-size:13px;color:var(--ink-3)}
+.wk-tile.warn .t-f,.wk-tile.over .t-f{color:var(--spent)}
+.wk-term-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:6px}
+.wk-sv{font-family:var(--display);font-size:34px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.wk-sv em{font-style:normal;font-size:15px;font-weight:650;margin-left:6px}
+.wk-keys{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink-3)}
+.wk-keys span{display:flex;align-items:center;gap:6px}
+.wk-keys i{display:inline-block;width:18px}
+.k-you{height:3px;border-radius:3px;background:var(--free)}
+.k-plan{border-top:2px dashed var(--ink-3)}
+.k-proj{border-top:2px dotted var(--free)}
+#sv-chart svg{width:100%;height:auto;display:block}
+.wk-mini{display:flex;flex-direction:column;gap:8px}
+.wk-mini .m-v{font-family:var(--display);font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+.wk-mini p{margin:0;font-size:13px;color:var(--ink-3);line-height:1.45}
+.wk-mini .m-row{display:flex;gap:16px;align-items:center}
+.wk-dots{display:flex;gap:6px}.wk-dots i{width:26px;height:8px;border-radius:9px;background:var(--line-2)}.wk-dots i.on{background:var(--free)}
+.wk-list-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.wk-list-head h2{margin:0;font-family:var(--display);font-size:18px;font-weight:650}
